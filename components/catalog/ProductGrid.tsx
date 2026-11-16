@@ -1,4 +1,4 @@
-import ProductCard from "@/components/product/ProductCard";
+import ProductCard, { type ProductCardView } from "@/components/product/ProductCard";
 import CatalogWholesaleProvider from "@/components/catalog/CatalogWholesaleContext";
 import type { ProductCardData } from "@/types/product";
 
@@ -17,17 +17,26 @@ import type { ProductCardData } from "@/types/product";
  *
  * Wrapped in {@link CatalogWholesaleProvider} so approved wholesale buyers get
  * one shared pricing fetch for the whole page; retail visitors fetch nothing.
+ * The decants view never offers a bottle's quick-add (the only place a wholesale
+ * price is drawn), so it asks for no pricing at all.
  */
-export default function ProductGrid({ products }: { products: ProductCardData[] }) {
-  const variantIds = products
-    .map((p) => p.featured_variant?.id)
-    .filter((id): id is string => !!id);
+export default function ProductGrid({
+  products,
+  view = "catalog",
+}: {
+  products: ProductCardData[];
+  view?: ProductCardView;
+}) {
+  const variantIds =
+    view === "decants"
+      ? []
+      : products.map((p) => p.featured_variant?.id).filter((id): id is string => !!id);
 
   return (
     <CatalogWholesaleProvider variantIds={variantIds}>
       <div className="krov-enter-stagger grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-12 md:grid-cols-3 lg:grid-cols-4">
         {products.map((product) => (
-          <ProductCard key={product.id} product={product} />
+          <ProductCard key={product.id} product={product} view={view} />
         ))}
       </div>
     </CatalogWholesaleProvider>

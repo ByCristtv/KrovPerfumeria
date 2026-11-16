@@ -12,6 +12,7 @@ import { buildPageMetadata } from "@/lib/seo/metadata";
 import CatalogToolbar from "@/components/catalog/CatalogToolbar";
 import CatalogResults from "@/components/catalog/CatalogResults";
 import CatalogLinks from "@/components/catalog/CatalogLinks";
+import CatalogSwitchLink from "@/components/catalog/CatalogSwitchLink";
 
 interface ProductsPageProps {
   // Next.js 16: searchParams is async.
@@ -65,7 +66,11 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
         <div className="mx-auto max-w-7xl px-5 pb-24 pt-24 sm:px-8 md:pt-28">
           <CatalogToolbar filters={filters} />
 
-          <CatalogResults result={result} filtered={filtered} />
+          <CatalogResults
+            result={result}
+            filtered={filtered}
+            switchLink={<CatalogSwitchLink href="/decants" label="Ver decants" />}
+          />
 
           <CatalogLinks
             heading="Explora por categoría"

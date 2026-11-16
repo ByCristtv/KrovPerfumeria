@@ -5,13 +5,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { BadgeCheck, ChevronDown, Search, SlidersHorizontal, Tag, X } from "lucide-react";
 import { useCategories } from "@/hooks/useCategories";
 import { useWholesaleStatus } from "@/hooks/useWholesaleStatus";
-import { buildCatalogQuery } from "@/lib/catalogParams";
+import { buildCatalogQuery, type CatalogTypeValue } from "@/lib/catalogParams";
 import type { ProductFilters, ProductOrderBy } from "@/types/productFilter";
-import type { ProductTypes } from "@/types/product";
 
-const TYPE_OPTIONS: { value: ProductTypes; label: string }[] = [
+// No decants option: decants have their own catalogue (/decants), linked from
+// the result row. `CATALOG_TYPE_VALUES` is the matching URL allow-list.
+const TYPE_OPTIONS: { value: CatalogTypeValue; label: string }[] = [
   { value: "full_size", label: "Tamaño completo" },
-  { value: "decant", label: "Disponibles en Decants" },
   { value: "set", label: "Sets" },
 ];
 

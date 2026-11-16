@@ -9,6 +9,7 @@ import {
 import CatalogHero from "@/components/catalog/CatalogHero";
 import CatalogResults from "@/components/catalog/CatalogResults";
 import CatalogLinks from "@/components/catalog/CatalogLinks";
+import CatalogSwitchLink from "@/components/catalog/CatalogSwitchLink";
 
 interface CatalogLandingViewProps {
   landing: CatalogLanding;
@@ -28,6 +29,9 @@ export default async function CatalogLandingView({
   page,
 }: CatalogLandingViewProps) {
   const result = await getLandingCatalog(landing.slug, page);
+  // The decants landing is the decants catalogue: its cards present decants
+  // only, and it links straight back to the bottles.
+  const isDecants = landing.filter.productType === "decant";
 
   return (
     <div className="relative min-h-screen bg-krov-void">
@@ -53,7 +57,16 @@ export default async function CatalogLandingView({
         />
 
         <div className="mx-auto max-w-7xl px-5 pb-24 sm:px-8">
-          <CatalogResults result={result} filtered={false} />
+          <CatalogResults
+            result={result}
+            filtered={false}
+            view={isDecants ? "decants" : "catalog"}
+            switchLink={
+              isDecants ? (
+                <CatalogSwitchLink href="/products" label="Ver Perfumes" />
+              ) : undefined
+            }
+          />
 
           <CatalogLinks
             heading="Sigue explorando"

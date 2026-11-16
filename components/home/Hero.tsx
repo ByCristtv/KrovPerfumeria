@@ -212,9 +212,11 @@ export default function Hero({ offers = [] }: { offers?: FeaturedOffer[] }) {
         >
           {/* With offers, the carousel's "Ver oferta" is the one solid red
               button in the frame; the catalogue route steps down to outline so
-              two red slabs don't compete a thumb's width apart on a phone. */}
+              two red slabs don't compete a thumb's width apart on a phone.
+              It opens the decants catalogue: the entry point most first-time
+              visitors are after (try before buying the bottle). */}
           <Link
-            href="/products"
+            href="/decants"
             className={`group justify-center ${hasOffers ? "krov-btn-outline" : "krov-btn-primary"}`}
           >
             Ver la colección

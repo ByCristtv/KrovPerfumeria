@@ -4,10 +4,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Check, Plus } from "lucide-react";
-import ProductImage from "@/components/product/ProductImage";
+import ProductImage, { PLACEHOLDER_IMAGE } from "@/components/product/ProductImage";
 import { useAddToCart } from "@/hooks/useCart";
 import type { ProductCardData, ProductTypes } from "@/types/product";
-import { resolveCardState, type CardState, type CardStatus } from "@/lib/catalog/cardState";
+import {
+  resolveCardState,
+  resolveDecantCardState,
+  type CardState,
+  type CardStatus,
+} from "@/lib/catalog/cardState";
+import { pickCardImage } from "@/lib/catalog/cardImage";
 import { buildProductInquiryUrl } from "@/lib/whatsapp/productInquiry";
 import { formatPrice } from "@/lib/format";
 import { useCatalogWholesale } from "@/components/catalog/CatalogWholesaleContext";
@@ -148,7 +154,25 @@ const CORNER =
 const CORNER_LIVE =
   "bg-krov-void/90 text-krov-blush hover:bg-krov-blood hover:text-krov-void";
 
-export default function ProductCard({ product }: { product: ProductCardData }) {
+/**
+ * Which listing the card sits in.
+ *
+ *   catalog  the full catalogue (/products, home, other landings): the card
+ *            offers whatever the product can be had as, bottle first
+ *   decants  the decants catalogue (/decants): the card offers ONLY decants -
+ *            the cheapest purchasable one leads ("Disponibles desde ₡X", never a
+ *            bottle price), and the photograph is the gallery's SECOND image
+ *            (bottle beside a decant), falling back to the first
+ */
+export type ProductCardView = "catalog" | "decants";
+
+export default function ProductCard({
+  product,
+  view = "catalog",
+}: {
+  product: ProductCardData;
+  view?: ProductCardView;
+}) {
   // The add-only hook, not `useCart()`: that one subscribes to the WHOLE cart
   // store and builds four mutations, so every card on the page (up to 20) paid
   // for it on mount and re-rendered on every cart change.
@@ -165,11 +189,21 @@ export default function ProductCard({ product }: { product: ProductCardData }) {
   }, []);
 
   // A product with no commercial (featured) variant can't be sold or priced.
-  const state = product.featured_variant ? resolveCardState(product) : null;
+  const decantsView = view === "decants";
+  const state = product.featured_variant
+    ? decantsView
+      ? resolveDecantCardState(product)
+      : resolveCardState(product)
+    : null;
   if (!state) return null;
 
   const { status, action, presented, price } = state;
-  const imageUrl = product.product_images[0]?.url || "/placeholder.png";
+  // The gallery in its own order (by `position`). The decants view shows its
+  // second image and falls back to the first, here or when it fails to load.
+  const image = pickCardImage(product.product_images, decantsView ? 1 : 0);
+  const imageUrl = image.src ?? PLACEHOLDER_IMAGE;
+  // On /decants every card is decants-only, so that badge would say nothing.
+  const badgeStatus = decantsView && status === "decants_only" ? null : status;
 
   // Wholesale dual pricing — approved buyers only, only where the card offers the
   // regular add-to-cart (a made-to-order bottle or a decant never enters a
@@ -237,6 +271,7 @@ export default function ProductCard({ product }: { product: ProductCardData }) {
               `animate-pulse` per card, ~20 of them while a page loaded. */}
           <ProductImage
             src={imageUrl}
+            fallbackSrc={image.fallback}
             alt={product.name}
             fill
             sizes={IMAGE_SIZES}
@@ -256,7 +291,7 @@ export default function ProductCard({ product }: { product: ProductCardData }) {
             left one yields width, wrapping to two lines, before it would ever
             reach the discount. */}
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-1">
-          <AvailabilityBadge status={status} />
+          {badgeStatus && <AvailabilityBadge status={badgeStatus} />}
           {hasDiscount && (
             <span className="ml-auto shrink-0 bg-krov-blood px-2 py-1 text-[10px] font-medium leading-[1.3] tabular-nums tracking-[0.04em] text-krov-void">
               <span aria-hidden>-{price.discountPercent}%</span>
@@ -367,7 +402,11 @@ export default function ProductCard({ product }: { product: ProductCardData }) {
             row aligns its price regardless of how long the name wrapped. */}
         <div className="mt-auto flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 pt-3">
           {price.current === null ? (
-            <span className="text-[12px] text-krov-dust">Precio no disponible</span>
+            <span className="text-[12px] text-krov-dust">
+              {decantsView && status === "sold_out"
+                ? "Sin decants disponibles"
+                : "Precio no disponible"}
+            </span>
           ) : showWholesale ? (
             // Wholesale buyer: retail struck through, wholesale leads in rose.
             <>
@@ -380,9 +419,9 @@ export default function ProductCard({ product }: { product: ProductCardData }) {
             </>
           ) : (
             <>
-              {startsFrom && (
+              {(decantsView || startsFrom) && (
                 <span className="text-[11px] uppercase tracking-[0.14em] text-krov-dust">
-                  Desde{" "}
+                  {decantsView ? "Disponibles desde" : "Desde"}{" "}
                 </span>
               )}
               <span

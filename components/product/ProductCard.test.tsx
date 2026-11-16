@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProductCardData, ProductCardVariant } from "@/types/product";
 import type { VariantPricing } from "@/lib/pricing/wholesale";
+import { formatPrice } from "@/lib/format";
 
 const h = vi.hoisted(() => ({
   addItem: vi.fn(),
@@ -744,5 +745,92 @@ describe("rendering cost (mobile catalog)", () => {
     render(<ProductCard product={card([bottle()])} />);
     fireEvent.click(screen.getByRole("button", { name: ADD }));
     expect(screen.getByRole("button", { name: ADD }).className).toContain("opacity-100!");
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+describe("decants view (/decants)", () => {
+  const GALLERY = {
+    product_images: [
+      { url: "/third.webp", position: 2 },
+      { url: "/second.webp", position: 1 },
+      { url: "/first.webp", position: 0 },
+    ],
+  };
+  /** The optimizer URL's `url` param: the source the card asked for. */
+  const imageSource = (img: HTMLImageElement) =>
+    new URL(img.src).searchParams.get("url") ?? new URL(img.src).pathname;
+
+  it("shows 'Disponibles desde' the cheapest AVAILABLE decant, never the bottle price", () => {
+    const { container } = render(
+      <ProductCard
+        view="decants"
+        product={card([bottle(), decant(3, 1_900), decant(5, 2_900), decant(10, 900)], {
+          decant_stock_ml: 6, // 3 and 5 ml can be poured; the cheaper 10 ml cannot
+        })}
+      />
+    );
+
+    const price = container.querySelector(".mt-auto")!;
+    // Same colón formatting as every other price in the store.
+    expect(price.textContent).toBe(`Disponibles desde ${formatPrice(1_900)}`);
+    expect(price.textContent).not.toContain(formatPrice(21_000)); // the bottle
+    // The unpourable 10 ml decant (₡900) is not the minimum.
+    expect(price.textContent).not.toContain(formatPrice(900));
+  });
+
+  it("shows the gallery's SECOND image (by position) with the first as fallback", () => {
+    const { container } = render(
+      <ProductCard view="decants" product={card(DECANTS, { decant_stock_ml: 50, ...GALLERY })} />
+    );
+    const img = container.querySelector("img")!;
+    expect(imageSource(img)).toBe("/second.webp");
+
+    // The second image failing to load falls back to the first, then the placeholder.
+    fireEvent.error(img);
+    expect(img.getAttribute("src")).toBe("/first.webp");
+    expect(img.hasAttribute("srcset")).toBe(false);
+    fireEvent.error(img);
+    expect(img.getAttribute("src")).toBe("/placeholder.png");
+  });
+
+  it("falls back to the first image when the product has only one", () => {
+    const { container } = render(
+      <ProductCard
+        view="decants"
+        product={card(DECANTS, {
+          decant_stock_ml: 50,
+          product_images: [{ url: "/first.webp", position: 0 }],
+        })}
+      />
+    );
+    expect(imageSource(container.querySelector("img")!)).toBe("/first.webp");
+  });
+
+  it("the regular catalogue keeps the FIRST image", () => {
+    const { container } = render(<ProductCard product={card([bottle()], GALLERY)} />);
+    expect(imageSource(container.querySelector("img")!)).toBe("/first.webp");
+  });
+
+  it("draws no 'Solo en decants' badge (every card there is decants) and links to the decant", () => {
+    render(<ProductCard view="decants" product={card([bottle(), ...DECANTS], { decant_stock_ml: 50 })} />);
+
+    expect(inventoryBadges()).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: ADD })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: PICK_DECANT })).toHaveAttribute(
+      "href",
+      "/products/lion?variant=decant-3"
+    );
+  });
+
+  it("no pourable decant: AGOTADO and no price at all, not the bottle's", () => {
+    const { container } = render(
+      <ProductCard view="decants" product={card([bottle(), ...DECANTS], { decant_stock_ml: 0 })} />
+    );
+
+    expect(inventoryBadges().map((n) => n.textContent)).toEqual(["Agotado"]);
+    const price = container.querySelector(".mt-auto")!;
+    expect(price.textContent).toBe("Sin decants disponibles");
+    expect(screen.queryByText(/₡/)).not.toBeInTheDocument();
   });
 });

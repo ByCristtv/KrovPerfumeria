@@ -4,6 +4,7 @@ import {
   LOW_STOCK_THRESHOLD,
   cardPrice,
   resolveCardState,
+  resolveDecantCardState,
   type CardState,
 } from "./cardState";
 
@@ -433,5 +434,83 @@ describe("cardPrice: a discount is shown only when it is real", () => {
   it("an invalid list price with a valid offer shows the offer but no discount", () => {
     const p = priced({ price: Number.NaN, is_on_offer: true, offer_price: 15_000 });
     expect(p).toEqual({ current: 15_000, original: null, discountPercent: null });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+describe("resolveDecantCardState: the /decants catalogue card", () => {
+  function decantState(input: Input): CardState {
+    const s = resolveDecantCardState(input);
+    if (!s) throw new Error("expected a card state");
+    return s;
+  }
+
+  it("presents the cheapest available decant even when the bottle is in stock", () => {
+    const s = decantState(product([bottle({ stock: 12 }), ...DECANTS], 25));
+    expect(s.status).toBe("decants_only");
+    expect(s.action).toBe("choose_decant");
+    expect(s.kind).toBe("decants");
+    expect(s.presented.id).toBe("decant-3");
+    expect(s.price.current).toBe(1_900);
+  });
+
+  it("never shows the bottle price, even when the bottle is cheaper than every decant", () => {
+    const s = decantState(product([bottle({ stock: 12, price: 500 }), decant(5, 2_900)], 50));
+    expect(s.presented.product_type).toBe("decant");
+    expect(s.price.current).toBe(2_900);
+  });
+
+  it("the minimum is the lowest PRICE, not the smallest size", () => {
+    const s = decantState(product([bottle(), decant(3, 3_000), decant(5, 2_500)], 50));
+    expect(s.price.current).toBe(2_500);
+  });
+
+  it("a size the pool cannot fill never sets the minimum", () => {
+    // 8 ml in the pool: the cheap 10 ml decant cannot be poured; 5 ml can.
+    const s = decantState(product([bottle(), decant(10, 1_000), decant(5, 2_900)], 8));
+    expect(s.decantsAvailable.map((d) => d.id)).toEqual(["decant-5"]);
+    expect(s.price.current).toBe(2_900);
+  });
+
+  it("the minimum is the CHARGED price: a decant on offer counts at its offer price", () => {
+    const s = decantState(
+      product(
+        [bottle(), decant(3, 1_900), decant(5, 2_900, { is_on_offer: true, offer_price: 1_500 })],
+        50
+      )
+    );
+    expect(s.presented.id).toBe("decant-5");
+    expect(s.price).toEqual({ current: 1_500, original: 2_900, discountPercent: 48 });
+  });
+
+  it("an unpriced decant never becomes the minimum", () => {
+    const s = decantState(
+      product([bottle(), decant(3, 0), decant(5, Number.NaN), decant(10, 4_900)], 50)
+    );
+    expect(s.price.current).toBe(4_900);
+  });
+
+  it("no pourable decant -> sold out with NO price (never the bottle's)", () => {
+    const s = decantState(product([bottle({ stock: 12, price: 21_000 }), ...DECANTS], 0));
+    expect(s.status).toBe("sold_out");
+    expect(s.action).toBe("none");
+    expect(s.price).toEqual({ current: null, original: null, discountPercent: null });
+    expect(s.presented.product_type).toBe("decant");
+  });
+
+  it("decants priced but none pourable, and no decant listed at all, both withhold a price", () => {
+    const none = decantState(product([bottle({ stock: 12 })], 100));
+    expect(none.status).toBe("sold_out");
+    expect(none.price.current).toBeNull();
+  });
+
+  it("returns null when there is nothing to present", () => {
+    expect(resolveDecantCardState({ featured_variant: null, variants: [], decant_stock_ml: 0 })).toBeNull();
+  });
+
+  it("does not change the regular catalogue card", () => {
+    const input = product([bottle({ stock: 12 }), ...DECANTS], 25);
+    expect(state(input).presented.id).toBe("bottle");
+    expect(state(input).price.current).toBe(21_000);
   });
 });

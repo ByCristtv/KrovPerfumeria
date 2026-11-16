@@ -29,7 +29,18 @@ const ORDER_VALUES: ProductOrderBy[] = [
   "name_asc",
   "name_desc",
 ];
-const TYPE_VALUES: ProductTypes[] = ["full_size", "decant", "set"];
+/**
+ * Product types the catalogue's `type` param accepts. `decant` is deliberately
+ * absent: decants have their own catalogue at /decants (which applies that
+ * filter itself, see getLandingCatalog), so `/products?type=decant` is ignored
+ * rather than serving a second, unlinked decants listing.
+ */
+export const CATALOG_TYPE_VALUES = ["full_size", "set"] as const satisfies readonly ProductTypes[];
+export type CatalogTypeValue = (typeof CATALOG_TYPE_VALUES)[number];
+
+function isCatalogType(value: string): value is CatalogTypeValue {
+  return (CATALOG_TYPE_VALUES as readonly string[]).includes(value);
+}
 
 /**
  * No explicit sort = default catalog order (trending first, then price asc).
@@ -44,7 +55,7 @@ function first(value: string | string[] | undefined): string {
 export function parseCatalogFilters(params: RawSearchParams): ProductFilters {
   const query = first(params[CATALOG_PARAM.query]);
   const category = first(params[CATALOG_PARAM.category]);
-  const typeRaw = first(params[CATALOG_PARAM.type]) as ProductTypes;
+  const typeRaw = first(params[CATALOG_PARAM.type]);
   const offerRaw = first(params[CATALOG_PARAM.offer]);
   const wholesaleRaw = first(params[CATALOG_PARAM.wholesale]);
   const sortRaw = first(params[CATALOG_PARAM.sort]) as ProductOrderBy;
@@ -52,7 +63,7 @@ export function parseCatalogFilters(params: RawSearchParams): ProductFilters {
   return {
     query: query || undefined,
     category: category || undefined,
-    productType: TYPE_VALUES.includes(typeRaw) ? typeRaw : undefined,
+    productType: isCatalogType(typeRaw) ? typeRaw : undefined,
     onOffer: offerRaw === "1" ? true : undefined,
     wholesaleOnly: wholesaleRaw === "1" ? true : undefined,
     orderBy: ORDER_VALUES.includes(sortRaw) ? sortRaw : undefined,

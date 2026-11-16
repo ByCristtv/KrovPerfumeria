@@ -148,11 +148,25 @@ describe("the filter panel is a popover, not a block in the flow", () => {
 
 // ═════════════════════════════════════════════════════════════════════════════
 describe("filters still work", () => {
+  it("offers no decants type: decants have their own catalogue", () => {
+    toolbar();
+    const options = Array.from(
+      (screen.getByLabelText("Tipo de producto") as HTMLSelectElement).options
+    ).map((o) => [o.value, o.textContent]);
+
+    expect(options).toEqual([
+      ["", "Todos los tipos"],
+      ["full_size", "Tamaño completo"],
+      ["set", "Sets"],
+    ]);
+    expect(screen.queryByText(/disponibles en decants/i)).not.toBeInTheDocument();
+  });
+
   it("shows the selected values from the URL-driven filters", () => {
-    toolbar({ category: "cat-2", productType: "decant", orderBy: "name_desc" });
+    toolbar({ category: "cat-2", productType: "set", orderBy: "name_desc" });
 
     expect(screen.getByLabelText("Categoría")).toHaveValue("cat-2");
-    expect(screen.getByLabelText("Tipo de producto")).toHaveValue("decant");
+    expect(screen.getByLabelText("Tipo de producto")).toHaveValue("set");
     expect(screen.getByLabelText("Ordenar por")).toHaveValue("name_desc");
   });
 
@@ -163,15 +177,15 @@ describe("filters still work", () => {
   });
 
   it("a filter change returns to page 1 and keeps the other filters", () => {
-    h.search = "type=decant&page=3";
-    toolbar({ productType: "decant" });
+    h.search = "type=set&page=3";
+    toolbar({ productType: "set" });
 
     fireEvent.change(screen.getByLabelText("Categoría"), { target: { value: "cat-1" } });
 
     const [url] = h.push.mock.calls[0];
     const params = new URLSearchParams(String(url).split("?")[1]);
     expect(params.get("category")).toBe("cat-1");
-    expect(params.get("type")).toBe("decant");
+    expect(params.get("type")).toBe("set");
     expect(params.has("page")).toBe(false);
   });
 

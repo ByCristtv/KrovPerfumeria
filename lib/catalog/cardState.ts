@@ -129,13 +129,21 @@ function cheapestFirst(a: ProductCardVariant, b: ProductCardVariant): number {
   return a.size_ml - b.size_ml;
 }
 
-/**
- * Resolve the card's state, or `null` when the product has no variant to present
- * (the card then renders nothing, as it always has).
- */
-export function resolveCardState(
-  product: Pick<ProductCardData, "featured_variant" | "variants" | "decant_stock_ml">
-): CardState | null {
+type CardInput = Pick<ProductCardData, "featured_variant" | "variants" | "decant_stock_ml">;
+
+/** A product's variants split by kind, with the decants the pool can fill right now. */
+interface VariantBreakdown {
+  featured: ProductCardVariant | undefined;
+  pool: number;
+  /** Every variant, smallest first. */
+  variants: ProductCardVariant[];
+  bottles: ProductCardVariant[];
+  decants: ProductCardVariant[];
+  decantsAvailable: ProductCardVariant[];
+  decantFromMl: number | null;
+}
+
+function breakdown(product: CardInput): VariantBreakdown | null {
   const featured = product.featured_variant ?? undefined;
   const pool = product.decant_stock_ml;
 
@@ -152,14 +160,46 @@ export function resolveCardState(
   const bottles = variants.filter((v) => v.product_type !== "decant");
   const decants = variants.filter((v) => v.product_type === "decant");
 
-  const inStock = bottles.filter((b) => resolveAvailability(b, pool).status === "in_stock");
-  const orderable = bottles.filter(
-    (b) => resolveAvailability(b, pool).status === "made_to_order"
-  );
   // A decant is purchasable only if the shared pool can fill at least one of it.
   const decantsAvailable = decants.filter((d) => availableUnits(d, pool) > 0);
   const decantFromMl =
     decantsAvailable.length > 0 ? Math.min(...decantsAvailable.map((d) => d.size_ml)) : null;
+
+  return { featured, pool, variants, bottles, decants, decantsAvailable, decantFromMl };
+}
+
+/** The decants-only state: the cheapest purchasable decant leads ("Desde ₡X"). */
+function decantsOnlyState(
+  decantsAvailable: ProductCardVariant[],
+  decantFromMl: number | null
+): CardState {
+  const start = [...decantsAvailable].sort(cheapestFirst)[0];
+  return {
+    decantsAvailable,
+    decantFromMl,
+    status: "decants_only",
+    action: "choose_decant",
+    presented: start,
+    kind: "decants",
+    price: cardPrice(start),
+    units: 0,
+    alsoDecants: false,
+  };
+}
+
+/**
+ * Resolve the card's state, or `null` when the product has no variant to present
+ * (the card then renders nothing, as it always has).
+ */
+export function resolveCardState(product: CardInput): CardState | null {
+  const parts = breakdown(product);
+  if (!parts) return null;
+  const { featured, pool, variants, bottles, decantsAvailable, decantFromMl } = parts;
+
+  const inStock = bottles.filter((b) => resolveAvailability(b, pool).status === "in_stock");
+  const orderable = bottles.filter(
+    (b) => resolveAvailability(b, pool).status === "made_to_order"
+  );
 
   const base = {
     decantsAvailable,
@@ -201,17 +241,7 @@ export function resolveCardState(
 
   // 3 ── No bottle by any route, but a decant can be bought.
   if (decantsAvailable.length > 0) {
-    const start = [...decantsAvailable].sort(cheapestFirst)[0];
-    return {
-      ...base,
-      status: "decants_only",
-      action: "choose_decant",
-      presented: start,
-      kind: "decants",
-      price: cardPrice(start),
-      units: 0,
-      alsoDecants: false,
-    };
+    return decantsOnlyState(decantsAvailable, decantFromMl);
   }
 
   // 4 ── Nothing can be bought or asked about.
@@ -226,6 +256,45 @@ export function resolveCardState(
     // The price stays readable, but a promotion on something nobody can buy is
     // not advertised: no struck-through price, no discount badge.
     price: { current: listed.current, original: null, discountPercent: null },
+    units: 0,
+    alsoDecants: false,
+  };
+}
+
+/**
+ * The card as the decants catalogue (/decants) draws it: the product is offered
+ * ONLY through its decants, whatever its bottle is doing.
+ *
+ *   some decant can be poured  -> decants_only, presenting the CHEAPEST purchasable
+ *                                 decant (charged price, offers included), which
+ *                                 is the "Disponibles desde ₡X" figure
+ *   none can                   -> sold_out with NO price: a bottle's price is never
+ *                                 a decant price, and a decant nobody can buy has
+ *                                 no "from" figure to advertise
+ *
+ * Availability is the same rule as everywhere else (floor(pool / size) >= 1), so
+ * a size the pool cannot fill never sets the minimum. `null` only when the
+ * product has no variant at all.
+ */
+export function resolveDecantCardState(product: CardInput): CardState | null {
+  const parts = breakdown(product);
+  if (!parts) return null;
+  const { featured, variants, decants, decantsAvailable, decantFromMl } = parts;
+
+  if (decantsAvailable.length > 0) {
+    return decantsOnlyState(decantsAvailable, decantFromMl);
+  }
+
+  return {
+    decantsAvailable,
+    decantFromMl,
+    status: "sold_out",
+    action: "none",
+    // Prefer a decant so the presentation line describes a decant; the price is
+    // withheld either way.
+    presented: [...decants].sort(cheapestFirst)[0] ?? featured ?? variants[0],
+    kind: "decants",
+    price: { current: null, original: null, discountPercent: null },
     units: 0,
     alsoDecants: false,
   };
