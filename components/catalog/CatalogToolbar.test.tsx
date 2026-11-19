@@ -254,3 +254,45 @@ describe("filters still work", () => {
     }
   });
 });
+
+// ═════════════════════════════════════════════════════════════════════════════
+describe('variant="decants" — only search, category and sort', () => {
+  const decants = (filters: ProductFilters = {}) =>
+    render(<CatalogToolbar filters={filters} variant="decants" />);
+
+  it("renders search, category and sort, and nothing else", () => {
+    h.approved = true; // even an approved wholesale buyer gets no wholesale switch here
+    decants();
+
+    expect(screen.getByLabelText("Buscar decants")).toBeInTheDocument();
+    expect(screen.getByLabelText("Categoría")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ordenar por")).toBeInTheDocument();
+
+    expect(screen.queryByLabelText("Tipo de producto")).toBeNull();
+    expect(screen.queryByText("Solo en oferta")).toBeNull();
+    expect(screen.queryByText("Solo productos mayoristas")).toBeNull();
+    expect(screen.queryAllByRole("switch")).toHaveLength(0);
+  });
+
+  it("stale type/offer/wholesale values never count as active filters", () => {
+    decants({ productType: "set", onOffer: true, wholesaleOnly: true });
+
+    // No badge on the toggle and no "Limpiar filtros" button.
+    expect(toggle()).toHaveTextContent(/^Filtros$/);
+    expect(screen.queryByRole("button", { name: /limpiar filtros/i })).toBeNull();
+  });
+
+  it("counts its own filters", () => {
+    decants({ query: "oud", category: "cat-1" });
+    expect(screen.getByRole("button", { name: /limpiar filtros \(2\)/i })).toBeInTheDocument();
+  });
+
+  it("the full catalogue keeps every control", () => {
+    h.approved = true;
+    toolbar();
+
+    expect(screen.getByLabelText("Tipo de producto")).toBeInTheDocument();
+    expect(screen.getByText("Solo en oferta")).toBeInTheDocument();
+    expect(screen.getByText("Solo productos mayoristas")).toBeInTheDocument();
+  });
+});

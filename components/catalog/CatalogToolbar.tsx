@@ -51,12 +51,66 @@ function Field({
   );
 }
 
-export default function CatalogToolbar({ filters }: { filters: ProductFilters }) {
+/**
+ * Which listing the toolbar drives.
+ *
+ *   catalog  /products — search, category, product type, sort, "Solo en oferta"
+ *            and (approved wholesale buyers only) "Solo productos mayoristas".
+ *   decants  /decants — search, category and sort ONLY. The other controls are
+ *            not rendered, and the page parses only these params
+ *            (lib/decantCatalogParams.ts), so a stale `?type=` / `?offer=` in
+ *            the URL can neither filter nor count as an active filter.
+ */
+export type CatalogToolbarVariant = "catalog" | "decants";
+
+interface CatalogToolbarProps {
+  filters: ProductFilters;
+  variant?: CatalogToolbarVariant;
+}
+
+/** The wholesale-only switch. Its own component so /decants never queries the wholesale status. */
+function WholesaleToggle({
+  active,
+  onToggle,
+}: {
+  active: boolean;
+  onToggle: () => void;
+}) {
+  const { isApproved } = useWholesaleStatus();
+  // Only approved wholesale buyers see this — filters to products whose card can
+  // show a wholesale price (featured variant configured for wholesale).
+  if (!isApproved) return null;
+
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-krov-smoke bg-krov-graphite px-4 py-3">
+      <span className="flex items-center gap-2 text-sm text-white/80">
+        <BadgeCheck size={15} aria-hidden className="text-krov-rose" />
+        Solo productos mayoristas
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={active}
+        aria-label="Mostrar solo productos con precio mayorista"
+        onClick={onToggle}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 ${active ? "bg-krov-blood" : "bg-white/15"
+          }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white transition-transform duration-300 ${active ? "translate-x-5" : "translate-x-0"
+            }`}
+        />
+      </button>
+    </label>
+  );
+}
+
+export default function CatalogToolbar({ filters, variant = "catalog" }: CatalogToolbarProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { data: categories = [] } = useCategories();
-  const { isApproved: isWholesale } = useWholesaleStatus();
+  const isDecants = variant === "decants";
 
   // Keep latest searchParams without re-subscribing the debounce effect.
   const spRef = useRef(searchParams);
@@ -125,12 +179,15 @@ export default function CatalogToolbar({ filters }: { filters: ProductFilters })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
+  // Only the controls this variant renders can count as active filters.
   const activeCount =
     (filters.category ? 1 : 0) +
-    (filters.productType ? 1 : 0) +
-    (filters.onOffer ? 1 : 0) +
-    (filters.wholesaleOnly ? 1 : 0) +
-    (filters.query ? 1 : 0);
+    (filters.query ? 1 : 0) +
+    (isDecants
+      ? 0
+      : (filters.productType ? 1 : 0) +
+        (filters.onOffer ? 1 : 0) +
+        (filters.wholesaleOnly ? 1 : 0));
 
   const controls = (
     <>
@@ -149,20 +206,22 @@ export default function CatalogToolbar({ filters }: { filters: ProductFilters })
         </select>
       </Field>
 
-      <Field label="Tipo de producto">
-        <select
-          className={selectClass}
-          value={filters.productType ?? ""}
-          onChange={(e) => navigate({ type: e.target.value || undefined })}
-        >
-          <option value="">Todos los tipos</option>
-          {TYPE_OPTIONS.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
-            </option>
-          ))}
-        </select>
-      </Field>
+      {!isDecants && (
+        <Field label="Tipo de producto">
+          <select
+            className={selectClass}
+            value={filters.productType ?? ""}
+            onChange={(e) => navigate({ type: e.target.value || undefined })}
+          >
+            <option value="">Todos los tipos</option>
+            {TYPE_OPTIONS.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
 
       <Field label="Ordenar por">
         <select
@@ -202,30 +261,6 @@ export default function CatalogToolbar({ filters }: { filters: ProductFilters })
     </label>
   );
 
-  // Only approved wholesale buyers see this — filters to products whose card can
-  // show a wholesale price (featured variant configured for wholesale).
-  const wholesaleToggle = isWholesale ? (
-    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-krov-smoke bg-krov-graphite px-4 py-3">
-      <span className="flex items-center gap-2 text-sm text-white/80">
-        <BadgeCheck size={15} aria-hidden className="text-krov-rose" />
-        Solo productos mayoristas
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={!!filters.wholesaleOnly}
-        aria-label="Mostrar solo productos con precio mayorista"
-        onClick={() => navigate({ wholesale: filters.wholesaleOnly ? undefined : "1" })}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-300 ${filters.wholesaleOnly ? "bg-krov-blood" : "bg-white/15"
-          }`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white transition-transform duration-300 ${filters.wholesaleOnly ? "translate-x-5" : "translate-x-0"
-            }`}
-        />
-      </button>
-    </label>
-  ) : null;
 
   return (
     <div ref={rootRef} className="relative z-30 lg:sticky lg:top-21">
@@ -245,8 +280,8 @@ export default function CatalogToolbar({ filters }: { filters: ProductFilters })
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar perfumes, marcas, notas…"
-              aria-label="Buscar perfumes"
+              placeholder={isDecants ? "Buscar decants por nombre…" : "Buscar perfumes, marcas, notas…"}
+              aria-label={isDecants ? "Buscar decants" : "Buscar perfumes"}
               className="w-full rounded-lg border border-krov-edge bg-krov-graphite py-3 pl-11 pr-10 text-sm text-white placeholder:text-white/30 outline-none transition-colors duration-300 focus:border-krov-blood focus:ring-1 focus:ring-krov-blood/40"
             />
             {search && (
@@ -319,11 +354,16 @@ export default function CatalogToolbar({ filters }: { filters: ProductFilters })
             : "invisible -translate-y-1.5 opacity-0"
         }`}
       >
-        <div className="grid gap-4 sm:grid-cols-3">{controls}</div>
-        <div className={`grid gap-4 pt-4 ${wholesaleToggle ? "sm:grid-cols-2" : ""}`}>
-          {offerToggle}
-          {wholesaleToggle}
-        </div>
+        <div className={`grid gap-4 ${isDecants ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>{controls}</div>
+        {!isDecants && (
+          <div className="flex flex-col gap-4 pt-4 sm:flex-row [&>*]:sm:flex-1">
+            {offerToggle}
+            <WholesaleToggle
+              active={!!filters.wholesaleOnly}
+              onToggle={() => navigate({ wholesale: filters.wholesaleOnly ? undefined : "1" })}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

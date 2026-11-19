@@ -108,7 +108,7 @@ function buildBaseQuery(filterByCategory: boolean, filterByWholesale: boolean) {
  * Resolve product IDs matching a free-text query via the trigram/ILIKE
  * `search_products` RPC. Returns `null` when there is no query.
  */
-async function resolveSearchIds(query?: string): Promise<string[] | null> {
+export async function resolveSearchIds(query?: string): Promise<string[] | null> {
   if (!query) return null;
 
   const { data } = await supabase.rpc("search_products", {
@@ -168,7 +168,7 @@ async function resolveOfferIds(onOffer?: boolean): Promise<string[] | null> {
  * other id filters by its association rows. The gender ids are looked up by
  * their stable slugs, never hardcoded.
  */
-async function resolveCategoryFilter(
+export async function resolveCategoryFilter(
   categoryId?: string
 ): Promise<CatalogCategoryFilter | null> {
   if (!categoryId) return null;
@@ -288,6 +288,32 @@ async function runCatalogQuery(
   }
 
   return { items: (data as unknown as ProductCardData[]) ?? [], total: count ?? 0 };
+}
+
+/**
+ * Catalog cards for an explicit, already-ordered list of product ids, returned
+ * in THAT order. Same select (and the same embedded-variant pruning) as the
+ * catalog grid, so a card fetched here is identical to one fetched by
+ * `getCatalogPage`. Used by listings that decide membership and order
+ * themselves (the decants catalogue sorts by decant price, which PostgREST
+ * cannot order by). Never throws: a failure yields `[]`.
+ */
+export async function getCatalogCardsByIds(ids: string[]): Promise<ProductCardData[]> {
+  if (ids.length === 0) return [];
+
+  const { data, error } = await buildBaseQuery(false, false).in("id", ids);
+  if (error) {
+    console.error("getCatalogCardsByIds failed:", error.message);
+    return [];
+  }
+
+  const byId = new Map(
+    ((data as unknown as ProductCardData[]) ?? []).map((card) => [card.id, card])
+  );
+  return ids.flatMap((id) => {
+    const card = byId.get(id);
+    return card ? [card] : [];
+  });
 }
 
 /**

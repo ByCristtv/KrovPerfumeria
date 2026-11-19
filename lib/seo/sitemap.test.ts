@@ -35,6 +35,7 @@ describe("buildSitemapEntries", () => {
         "/perfumes-arabes",
         "/decants",
         "/ranking",
+        "/sorteos",
         "/howtobuy",
         "/legal/privacidad",
         "/legal/terminos",
@@ -89,7 +90,7 @@ describe("buildSitemapEntries", () => {
   it("degrades to the static routes when there are no products", () => {
     const empty = buildSitemapEntries({ products: [], landingPaths: [] });
     expect(urls(empty)).toEqual(
-      ["/", "/products", "/ranking", "/howtobuy", "/legal/privacidad", "/legal/terminos"].map(
+      ["/", "/products", "/ranking", "/sorteos", "/howtobuy", "/legal/privacidad", "/legal/terminos"].map(
         (p) => `${PRODUCTION_URL}${p}`
       )
     );

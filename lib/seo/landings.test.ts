@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildPageMetadata } from "./metadata";
 import {
   LANDINGS,
   LANDING_LIST,
@@ -113,5 +114,24 @@ describe("landingMetadata", () => {
     const ctx = landingContext(result());
     expect(ctx).toEqual({ total: 12, brands: ["Lattafa", "Armaf"] });
     expect(landingMetadata(landing, result()).description).toBe(landing.description(ctx));
+  });
+});
+
+describe("landingMetadata — filtered views of a landing", () => {
+  const landing = LANDINGS["decants"];
+  const result = { products: [], totalProducts: 12, currentPage: 1 };
+
+  it("the plain listing stays indexable", () => {
+    expect(landingMetadata(landing, result).robots).toBeUndefined();
+  });
+
+  it("a searched / filtered / sorted view is noindex, follow", () => {
+    const metadata = landingMetadata(landing, result, { filteredView: true });
+    expect(metadata.robots).toMatchObject({ index: false, follow: true });
+    // Same treatment as every other noindexed page (buildPageMetadata).
+    expect(metadata.alternates?.canonical).toBe(
+      buildPageMetadata({ title: "x", description: "y", path: "/decants", robots: { index: false, follow: true } })
+        .alternates?.canonical
+    );
   });
 });

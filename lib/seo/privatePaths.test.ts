@@ -92,6 +92,8 @@ describe("robots.txt", () => {
       "/perfumes-arabes",
       "/decants",
       "/ranking",
+      "/sorteos",
+      "/sorteos/sorteo-de-navidad",
       "/howtobuy",
       "/legal/privacidad",
     ]) {

@@ -34,6 +34,7 @@ describe("NAV_LINKS", () => {
     expect(NAV_LINKS.map((link) => link.href)).toEqual([
       "/products",
       "/ranking",
+      "/sorteos",
       "/howtobuy",
     ]);
   });

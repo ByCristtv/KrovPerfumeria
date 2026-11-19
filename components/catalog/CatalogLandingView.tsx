@@ -9,7 +9,6 @@ import {
 import CatalogHero from "@/components/catalog/CatalogHero";
 import CatalogResults from "@/components/catalog/CatalogResults";
 import CatalogLinks from "@/components/catalog/CatalogLinks";
-import CatalogSwitchLink from "@/components/catalog/CatalogSwitchLink";
 
 interface CatalogLandingViewProps {
   landing: CatalogLanding;
@@ -17,7 +16,7 @@ interface CatalogLandingViewProps {
 }
 
 /**
- * A curated catalog landing (/perfumes-arabes, /decants): the regular catalog
+ * A curated catalog landing (/perfumes-arabes): the regular catalog
  * grid under a heading, an intro and a breadcrumb. Same query path, grid and
  * pagination as /products — only the fixed filter and the copy differ.
  *
@@ -29,9 +28,6 @@ export default async function CatalogLandingView({
   page,
 }: CatalogLandingViewProps) {
   const result = await getLandingCatalog(landing.slug, page);
-  // The decants landing is the decants catalogue: its cards present decants
-  // only, and it links straight back to the bottles.
-  const isDecants = landing.filter.productType === "decant";
 
   return (
     <div className="relative min-h-screen bg-krov-void">
@@ -57,16 +53,9 @@ export default async function CatalogLandingView({
         />
 
         <div className="mx-auto max-w-7xl px-5 pb-24 sm:px-8">
-          <CatalogResults
-            result={result}
-            filtered={false}
-            view={isDecants ? "decants" : "catalog"}
-            switchLink={
-              isDecants ? (
-                <CatalogSwitchLink href="/products" label="Ver Perfumes" />
-              ) : undefined
-            }
-          />
+          {/* /decants is NOT built from this view any more: it is a searchable
+              catalogue of its own (app/decants/page.tsx). */}
+          <CatalogResults result={result} filtered={false} />
 
           <CatalogLinks
             heading="Sigue explorando"

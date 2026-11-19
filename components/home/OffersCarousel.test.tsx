@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OffersCarousel, { OFFER_ROTATION_MS } from "./OffersCarousel";
 import type { FeaturedOffer } from "@/types/product";
+import type { PublicGiveawayCard } from "@/lib/giveaways/types";
 
 function offer(n: number, overrides: Partial<FeaturedOffer> = {}): FeaturedOffer {
   return {
@@ -193,5 +194,75 @@ describe("OffersCarousel", () => {
     const { unmount } = render(<OffersCarousel offers={offers} />);
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+describe("OffersCarousel — active giveaways lead the carousel", () => {
+  const NOW = Date.parse("2026-12-10T12:00:00Z");
+
+  function giveaway(id: string, overrides: Partial<PublicGiveawayCard> = {}): PublicGiveawayCard {
+    return {
+      id,
+      slug: `sorteo-${id}`,
+      title: `Sorteo ${id}`,
+      shortDescription: "",
+      cardImageUrl: null,
+      coverImageUrl: null,
+      prizeTitle: "Un perfume a elección",
+      prizeValueCrc: 50000,
+      startsAt: "2026-12-01T06:00:00Z",
+      endsAt: "2026-12-24T06:00:00Z",
+      status: "active",
+      audience: "public",
+      eligibleRanks: [],
+      displayOrder: 0,
+      sources: ["krov"],
+      winner: null,
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => vi.setSystemTime(NOW));
+
+  it("without giveaways it is exactly the offers carousel", () => {
+    render(<OffersCarousel offers={offers} giveaways={[]} />);
+    expect(screen.getByRole("heading", { name: "Precios especiales" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Oferta siguiente")).toBeInTheDocument();
+  });
+
+  it("puts every active giveaway before the offers, in display priority order", () => {
+    const { container } = render(
+      <OffersCarousel
+        offers={offers}
+        giveaways={[giveaway("b", { displayOrder: 2 }), giveaway("a", { displayOrder: 1 })]}
+      />
+    );
+    act(() => {}); // let the client clock take over after hydration
+    const titles = [...container.querySelectorAll("article h3")].map((h) => h.textContent);
+    expect(titles).toEqual(["Sorteo a", "Sorteo b", "Perfume 1", "Perfume 2", "Perfume 3"]);
+    expect(screen.getByRole("heading", { name: "Sorteos y precios especiales" })).toBeInTheDocument();
+    const cta = screen.getByRole("link", { name: "Ver sorteo: Sorteo a" });
+    expect(cta).toHaveAttribute("href", "/sorteos/sorteo-a");
+  });
+
+  it("only giveaways: the heading says so", () => {
+    render(<OffersCarousel offers={[]} giveaways={[giveaway("a")]} />);
+    expect(screen.getByRole("heading", { name: "Sorteos activos" })).toBeInTheDocument();
+  });
+
+  it("a giveaway that ends while the page is open leaves the carousel without a reload", () => {
+    const { container } = render(
+      <OffersCarousel offers={offers} giveaways={[giveaway("soon", { endsAt: new Date(NOW + 45_000).toISOString() })]} />
+    );
+    act(() => {});
+    expect(activeSlideName(container)).toBe("Sorteo soon");
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    const titles = [...container.querySelectorAll("article h3")].map((h) => h.textContent);
+    expect(titles).toEqual(["Perfume 1", "Perfume 2", "Perfume 3"]);
+    // (It kept rotating meanwhile; whatever is showing is a valid offer slide.)
+    expect(titles).toContain(activeSlideName(container));
   });
 });

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import OffersCarousel from "@/components/home/OffersCarousel";
+import type { PublicGiveawayCard } from "@/lib/giveaways/types";
 import type { FeaturedOffer } from "@/types/product";
 
 const serif = "var(--font-krov-display), 'Cormorant Garamond', Georgia, serif";
@@ -46,8 +47,17 @@ const fadeUp = {
  * two things rotating at once would compete, and the offers are what should
  * move. With no offers the hero renders exactly as it always has.
  */
-export default function Hero({ offers = [] }: { offers?: FeaturedOffer[] }) {
-  const hasOffers = offers.length > 0;
+export default function Hero({
+  offers = [],
+  giveaways = [],
+}: {
+  offers?: FeaturedOffer[];
+  /** Active giveaways: shown BEFORE the offers in the same carousel. */
+  giveaways?: PublicGiveawayCard[];
+}) {
+  // "Offers" here means "the promotional carousel has slides" — giveaways
+  // included. With neither, the hero renders exactly as it always has.
+  const hasOffers = offers.length > 0 || giveaways.length > 0;
   const rotatePhotos = !hasOffers;
 
   const [current, setCurrent] = useState(0);
@@ -200,7 +210,7 @@ export default function Hero({ offers = [] }: { offers?: FeaturedOffer[] }) {
             variants={fadeUp}
             className="mt-8 w-full max-w-xl lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:max-w-none lg:self-center"
           >
-            <OffersCarousel offers={offers} />
+            <OffersCarousel offers={offers} giveaways={giveaways} />
           </motion.div>
         )}
 

@@ -10,6 +10,7 @@ import {
   Gift,
   Users,
   Link2,
+  Ticket,
   type LucideIcon,
 } from "lucide-react";
 import AdminContainer from "@/components/admin/ui/AdminContainer";
@@ -94,6 +95,13 @@ const SECTIONS: AdminSection[] = [
     description:
       "Configura las recompensas asociadas a cada rango de cliente. Define beneficios por nivel de fidelidad.",
     Icon: Gift,
+  },
+  {
+    href: "/admin/giveaways",
+    title: "Sorteos",
+    description:
+      "Crea sorteos, importa seguidores de Instagram y TikTok, revisa participantes y ejecuta un sorteo ponderado y auditable.",
+    Icon: Ticket,
   },
 ];
 

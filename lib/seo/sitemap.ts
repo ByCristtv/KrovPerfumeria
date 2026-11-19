@@ -22,6 +22,7 @@ export interface SitemapProduct {
  */
 const STATIC_PATHS = [
   "/ranking",
+  "/sorteos",
   "/howtobuy",
   "/legal/privacidad",
   "/legal/terminos",

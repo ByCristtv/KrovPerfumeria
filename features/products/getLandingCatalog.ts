@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { getCategoryIdBySlug } from "@/features/categories/getCategoryIdBySlug";
 import { getCatalogPage } from "@/features/products/getProducts";
+import { getDecantCatalog } from "@/features/products/getDecantCatalog";
 import { LANDINGS, type LandingSlug } from "@/lib/seo/landings";
 import type { CatalogPageResult, ProductFilters } from "@/types/productFilter";
 
@@ -32,6 +33,10 @@ export const getLandingCatalog = cache(
       const categoryId = await getCategoryIdBySlug(filter.categorySlug);
       if (!categoryId) return EMPTY;
       filters.category = categoryId;
+    } else if (filter.productType === "decant") {
+      // The decants catalogue has its own membership rule (a decant the pool
+      // can pour right now) and its own price order; see getDecantCatalog.
+      return getDecantCatalog(page);
     } else {
       filters.productType = filter.productType;
     }

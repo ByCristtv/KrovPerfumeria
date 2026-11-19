@@ -12,6 +12,7 @@ import Reveal from "@/components/ui/Reveal";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { SITE } from "@/lib/seo/site";
 import { getFeaturedOffers } from "@/features/products/getFeaturedOffers";
+import { getActiveGiveaways } from "@/features/giveaways/publicGiveaways";
 
 // The home page is the one route that owns the "/" canonical (the root layout
 // no longer sets one, or every page without its own would claim to be home).
@@ -45,11 +46,13 @@ export default async function Home() {
   // Products on offer drive the hero carousel. Fetched here (not in the client
   // hero) so slides are in the server HTML and refresh with the page's ISR
   // window; any failure yields [] and the hero falls back to its plain layout.
-  const offers = await getFeaturedOffers();
+  // Active giveaways lead the same carousel (one RPC, safe public fields
+  // only); none = the offers carousel exactly as before. Both fail soft.
+  const [offers, giveaways] = await Promise.all([getFeaturedOffers(), getActiveGiveaways()]);
 
   return (
     <>
-      <Hero offers={offers} />
+      <Hero offers={offers} giveaways={giveaways} />
       <TrustIndicators />
       <FeaturedCollection />
       <Identity />

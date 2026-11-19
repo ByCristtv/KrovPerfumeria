@@ -417,6 +417,938 @@ export type Database = {
           },
         ]
       }
+      giveaway_audit_log: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: Json
+          giveaway_id: string | null
+          id: number
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          giveaway_id?: string | null
+          id?: never
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          giveaway_id?: string | null
+          id?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_audit_log_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_audit_log_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_calculations: {
+        Row: {
+          calculated_at: string
+          calculated_by: string | null
+          config_snapshot: Json
+          config_version: number
+          eligible_count: number
+          giveaway_id: string
+          id: string
+          ineligible_count: number
+          instagram_batch_id: string | null
+          instagram_count: number
+          krov_count: number
+          last_confirmed_at: string
+          participant_count: number
+          result_hash: string
+          seq: number
+          tiktok_batch_id: string | null
+          tiktok_count: number
+          total_entries: number
+        }
+        Insert: {
+          calculated_at?: string
+          calculated_by?: string | null
+          config_snapshot: Json
+          config_version: number
+          eligible_count: number
+          giveaway_id: string
+          id?: string
+          ineligible_count: number
+          instagram_batch_id?: string | null
+          instagram_count: number
+          krov_count: number
+          last_confirmed_at?: string
+          participant_count: number
+          result_hash: string
+          seq?: never
+          tiktok_batch_id?: string | null
+          tiktok_count: number
+          total_entries: number
+        }
+        Update: {
+          calculated_at?: string
+          calculated_by?: string | null
+          config_snapshot?: Json
+          config_version?: number
+          eligible_count?: number
+          giveaway_id?: string
+          id?: string
+          ineligible_count?: number
+          instagram_batch_id?: string | null
+          instagram_count?: number
+          krov_count?: number
+          last_confirmed_at?: string
+          participant_count?: number
+          result_hash?: string
+          seq?: never
+          tiktok_batch_id?: string | null
+          tiktok_count?: number
+          total_entries?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_calculations_calculated_by_fkey"
+            columns: ["calculated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_calculations_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_calculations_instagram_batch_id_fkey"
+            columns: ["instagram_batch_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_import_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_calculations_tiktok_batch_id_fkey"
+            columns: ["tiktok_batch_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_import_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_draw_entries: {
+        Row: {
+          draw_id: string
+          entries: number
+          identity_key: string
+          ordinal: number
+          participant_id: string
+          public_label: string
+          source: string
+          ticket_from: number
+          ticket_to: number
+        }
+        Insert: {
+          draw_id: string
+          entries: number
+          identity_key: string
+          ordinal: number
+          participant_id: string
+          public_label: string
+          source: string
+          ticket_from: number
+          ticket_to: number
+        }
+        Update: {
+          draw_id?: string
+          entries?: number
+          identity_key?: string
+          ordinal?: number
+          participant_id?: string
+          public_label?: string
+          source?: string
+          ticket_from?: number
+          ticket_to?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_draw_entries_draw_id_fkey"
+            columns: ["draw_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_draws"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_draws: {
+        Row: {
+          calculation_hash: string
+          calculation_id: string
+          config_version: number
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          draw_number: number
+          executed_at: string
+          executed_by: string | null
+          giveaway_id: string
+          id: string
+          outcome: string
+          participant_count: number
+          random_sample_hex: string
+          random_source: string
+          rejected_samples: number
+          request_id: string
+          result_published_at: string | null
+          result_published_by: string | null
+          snapshot_hash: string
+          total_entries: number
+          winner_contact: Json
+          winner_identity_key: string
+          winner_ordinal: number
+          winner_participant_id: string
+          winner_public_label: string
+          winner_source: string
+          winning_ticket: number
+        }
+        Insert: {
+          calculation_hash: string
+          calculation_id: string
+          config_version: number
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          draw_number?: number
+          executed_at?: string
+          executed_by?: string | null
+          giveaway_id: string
+          id?: string
+          outcome?: string
+          participant_count: number
+          random_sample_hex: string
+          random_source: string
+          rejected_samples?: number
+          request_id: string
+          result_published_at?: string | null
+          result_published_by?: string | null
+          snapshot_hash: string
+          total_entries: number
+          winner_contact?: Json
+          winner_identity_key: string
+          winner_ordinal: number
+          winner_participant_id: string
+          winner_public_label: string
+          winner_source: string
+          winning_ticket: number
+        }
+        Update: {
+          calculation_hash?: string
+          calculation_id?: string
+          config_version?: number
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          draw_number?: number
+          executed_at?: string
+          executed_by?: string | null
+          giveaway_id?: string
+          id?: string
+          outcome?: string
+          participant_count?: number
+          random_sample_hex?: string
+          random_source?: string
+          rejected_samples?: number
+          request_id?: string
+          result_published_at?: string | null
+          result_published_by?: string | null
+          snapshot_hash?: string
+          total_entries?: number
+          winner_contact?: Json
+          winner_identity_key?: string
+          winner_ordinal?: number
+          winner_participant_id?: string
+          winner_public_label?: string
+          winner_source?: string
+          winning_ticket?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_draws_calculation_id_fkey"
+            columns: ["calculation_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_calculations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_draws_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_draws_executed_by_fkey"
+            columns: ["executed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_draws_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_draws_result_published_by_fkey"
+            columns: ["result_published_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_draws_winner_participant_id_fkey"
+            columns: ["winner_participant_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_eligible_levels: {
+        Row: {
+          giveaway_id: string
+          level_number: number
+        }
+        Insert: {
+          giveaway_id: string
+          level_number: number
+        }
+        Update: {
+          giveaway_id?: string
+          level_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_eligible_levels_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_eligible_levels_level_number_fkey"
+            columns: ["level_number"]
+            isOneToOne: false
+            referencedRelation: "levels"
+            referencedColumns: ["level_number"]
+          },
+        ]
+      }
+      giveaway_entry_ledger: {
+        Row: {
+          calculation_id: string
+          config_version: number
+          created_at: string
+          details: Json
+          entries: number
+          giveaway_id: string
+          id: number
+          participant_id: string
+          reason: string
+          source: string
+          source_reference: string
+          validation_status: string
+        }
+        Insert: {
+          calculation_id: string
+          config_version: number
+          created_at?: string
+          details?: Json
+          entries: number
+          giveaway_id: string
+          id?: never
+          participant_id: string
+          reason: string
+          source: string
+          source_reference: string
+          validation_status: string
+        }
+        Update: {
+          calculation_id?: string
+          config_version?: number
+          created_at?: string
+          details?: Json
+          entries?: number
+          giveaway_id?: string
+          id?: never
+          participant_id?: string
+          reason?: string
+          source?: string
+          source_reference?: string
+          validation_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_entry_ledger_calculation_id_fkey"
+            columns: ["calculation_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_calculations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_entry_ledger_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_entry_ledger_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_import_batches: {
+        Row: {
+          applied_at: string | null
+          applied_by: string | null
+          base_batch_id: string | null
+          closed_at: string | null
+          closed_by: string | null
+          content_hash: string | null
+          created_at: string
+          created_by: string | null
+          diff_added: number | null
+          diff_deactivated: number | null
+          diff_unchanged: number | null
+          diff_updated: number | null
+          duplicate_records: number
+          expected_records: number
+          failure_reason: string | null
+          file_reports: Json
+          giveaway_id: string
+          id: string
+          invalid_records: number
+          issues: Json
+          platform: string
+          previewed_at: string | null
+          request_id: string
+          status: string
+          total_records: number
+          unique_records: number
+          valid_records: number
+        }
+        Insert: {
+          applied_at?: string | null
+          applied_by?: string | null
+          base_batch_id?: string | null
+          closed_at?: string | null
+          closed_by?: string | null
+          content_hash?: string | null
+          created_at?: string
+          created_by?: string | null
+          diff_added?: number | null
+          diff_deactivated?: number | null
+          diff_unchanged?: number | null
+          diff_updated?: number | null
+          duplicate_records?: number
+          expected_records?: number
+          failure_reason?: string | null
+          file_reports?: Json
+          giveaway_id: string
+          id?: string
+          invalid_records?: number
+          issues?: Json
+          platform: string
+          previewed_at?: string | null
+          request_id: string
+          status?: string
+          total_records?: number
+          unique_records?: number
+          valid_records?: number
+        }
+        Update: {
+          applied_at?: string | null
+          applied_by?: string | null
+          base_batch_id?: string | null
+          closed_at?: string | null
+          closed_by?: string | null
+          content_hash?: string | null
+          created_at?: string
+          created_by?: string | null
+          diff_added?: number | null
+          diff_deactivated?: number | null
+          diff_unchanged?: number | null
+          diff_updated?: number | null
+          duplicate_records?: number
+          expected_records?: number
+          failure_reason?: string | null
+          file_reports?: Json
+          giveaway_id?: string
+          id?: string
+          invalid_records?: number
+          issues?: Json
+          platform?: string
+          previewed_at?: string | null
+          request_id?: string
+          status?: string
+          total_records?: number
+          unique_records?: number
+          valid_records?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_import_batches_applied_by_fkey"
+            columns: ["applied_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_import_batches_base_batch_id_fkey"
+            columns: ["base_batch_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_import_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_import_batches_closed_by_fkey"
+            columns: ["closed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_import_batches_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_import_batches_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_import_records: {
+        Row: {
+          batch_id: string
+          id: number
+          normalized_username: string
+          profile_url: string | null
+          source_timestamp: string | null
+          username: string
+        }
+        Insert: {
+          batch_id: string
+          id?: never
+          normalized_username: string
+          profile_url?: string | null
+          source_timestamp?: string | null
+          username: string
+        }
+        Update: {
+          batch_id?: string
+          id?: never
+          normalized_username?: string
+          profile_url?: string | null
+          source_timestamp?: string | null
+          username?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_import_records_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_import_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_participants: {
+        Row: {
+          excluded_at: string | null
+          excluded_by: string | null
+          exclusion_reason: string | null
+          first_seen_at: string
+          giveaway_id: string
+          id: string
+          identity_key: string
+          ineligible_reason: string | null
+          is_active: boolean
+          is_eligible: boolean
+          last_calculation_id: string | null
+          normalized_username: string | null
+          profile_url: string | null
+          rank_level: number | null
+          source: string
+          source_record_id: number | null
+          total_entries: number
+          updated_at: string
+          user_id: string | null
+          username: string | null
+        }
+        Insert: {
+          excluded_at?: string | null
+          excluded_by?: string | null
+          exclusion_reason?: string | null
+          first_seen_at?: string
+          giveaway_id: string
+          id?: string
+          identity_key: string
+          ineligible_reason?: string | null
+          is_active?: boolean
+          is_eligible?: boolean
+          last_calculation_id?: string | null
+          normalized_username?: string | null
+          profile_url?: string | null
+          rank_level?: number | null
+          source: string
+          source_record_id?: number | null
+          total_entries?: number
+          updated_at?: string
+          user_id?: string | null
+          username?: string | null
+        }
+        Update: {
+          excluded_at?: string | null
+          excluded_by?: string | null
+          exclusion_reason?: string | null
+          first_seen_at?: string
+          giveaway_id?: string
+          id?: string
+          identity_key?: string
+          ineligible_reason?: string | null
+          is_active?: boolean
+          is_eligible?: boolean
+          last_calculation_id?: string | null
+          normalized_username?: string | null
+          profile_url?: string | null
+          rank_level?: number | null
+          source?: string
+          source_record_id?: number | null
+          total_entries?: number
+          updated_at?: string
+          user_id?: string | null
+          username?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_participants_excluded_by_fkey"
+            columns: ["excluded_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_participants_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_participants_last_calculation_id_fkey"
+            columns: ["last_calculation_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_calculations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_participants_source_record_id_fkey"
+            columns: ["source_record_id"]
+            isOneToOne: false
+            referencedRelation: "giveaway_import_records"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaway_participants_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_purchase_rules: {
+        Row: {
+          count_wholesale_orders: boolean
+          eligible_statuses: Database["public"]["Enums"]["order_status"][]
+          enabled: boolean
+          giveaway_id: string
+          max_entries: number | null
+          metric: string
+          period: string
+          period_from: string | null
+          period_to: string | null
+        }
+        Insert: {
+          count_wholesale_orders?: boolean
+          eligible_statuses?: Database["public"]["Enums"]["order_status"][]
+          enabled?: boolean
+          giveaway_id: string
+          max_entries?: number | null
+          metric?: string
+          period?: string
+          period_from?: string | null
+          period_to?: string | null
+        }
+        Update: {
+          count_wholesale_orders?: boolean
+          eligible_statuses?: Database["public"]["Enums"]["order_status"][]
+          enabled?: boolean
+          giveaway_id?: string
+          max_entries?: number | null
+          metric?: string
+          period?: string
+          period_from?: string | null
+          period_to?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_purchase_rules_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: true
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_purchase_tiers: {
+        Row: {
+          entries: number
+          giveaway_id: string
+          id: string
+          min_value: number
+        }
+        Insert: {
+          entries: number
+          giveaway_id: string
+          id?: string
+          min_value: number
+        }
+        Update: {
+          entries?: number
+          giveaway_id?: string
+          id?: string
+          min_value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_purchase_tiers_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_source_configs: {
+        Row: {
+          base_entries: number
+          enabled: boolean
+          giveaway_id: string
+          source: string
+        }
+        Insert: {
+          base_entries?: number
+          enabled?: boolean
+          giveaway_id: string
+          source: string
+        }
+        Update: {
+          base_entries?: number
+          enabled?: boolean
+          giveaway_id?: string
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_source_configs_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaway_steps: {
+        Row: {
+          created_at: string
+          description: string
+          giveaway_id: string
+          id: string
+          image_url: string | null
+          is_required: boolean
+          position: number
+          title: string
+          validation_method: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string
+          giveaway_id: string
+          id?: string
+          image_url?: string | null
+          is_required?: boolean
+          position: number
+          title: string
+          validation_method?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          giveaway_id?: string
+          id?: string
+          image_url?: string | null
+          is_required?: boolean
+          position?: number
+          title?: string
+          validation_method?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaway_steps_giveaway_id_fkey"
+            columns: ["giveaway_id"]
+            isOneToOne: false
+            referencedRelation: "giveaways"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      giveaways: {
+        Row: {
+          audience: string
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          card_image_url: string | null
+          config_version: number
+          cover_image_url: string | null
+          created_at: string
+          created_by: string | null
+          description: string
+          display_order: number
+          ends_at: string
+          id: string
+          prize_description: string
+          prize_title: string
+          prize_value_crc: number | null
+          published_at: string | null
+          require_verified_email: boolean
+          short_description: string
+          slug: string
+          starts_at: string
+          status: string
+          terms: string
+          title: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          audience?: string
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          card_image_url?: string | null
+          config_version?: number
+          cover_image_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          display_order?: number
+          ends_at: string
+          id?: string
+          prize_description?: string
+          prize_title: string
+          prize_value_crc?: number | null
+          published_at?: string | null
+          require_verified_email?: boolean
+          short_description?: string
+          slug: string
+          starts_at: string
+          status?: string
+          terms?: string
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          audience?: string
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          card_image_url?: string | null
+          config_version?: number
+          cover_image_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          display_order?: number
+          ends_at?: string
+          id?: string
+          prize_description?: string
+          prize_title?: string
+          prize_value_crc?: number | null
+          published_at?: string | null
+          require_verified_email?: boolean
+          short_description?: string
+          slug?: string
+          starts_at?: string
+          status?: string
+          terms?: string
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "giveaways_cancelled_by_fkey"
+            columns: ["cancelled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaways_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "giveaways_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       levels: {
         Row: {
           created_at: string
@@ -1543,6 +2475,22 @@ export type Database = {
         Args: { p_delta: number; p_reason?: string; p_user_id: string }
         Returns: Json
       }
+      admin_append_giveaway_import_records: {
+        Args: { p_batch_id: string; p_records: Json }
+        Returns: Json
+      }
+      admin_apply_giveaway_import: {
+        Args: { p_batch_id: string; p_expected_base_batch_id: string }
+        Returns: Json
+      }
+      admin_cancel_giveaway_import: {
+        Args: { p_batch_id: string }
+        Returns: Json
+      }
+      admin_confirm_giveaway_winner: {
+        Args: { p_draw_id: string; p_note?: string }
+        Returns: Json
+      }
       admin_create_coupon_reward: {
         Args: {
           p_description: string
@@ -1561,6 +2509,20 @@ export type Database = {
         Args: { p_coupon_id: string }
         Returns: Json
       }
+      admin_execute_giveaway_draw: {
+        Args: {
+          p_calculation_id: string
+          p_expected_entries: number
+          p_expected_participants: number
+          p_giveaway_id: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      admin_finalize_giveaway_import: {
+        Args: { p_batch_id: string }
+        Returns: Json
+      }
       admin_find_customer_by_email: {
         Args: { p_email: string }
         Returns: {
@@ -1575,6 +2537,22 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_get_giveaway_draw: {
+        Args: { p_giveaway_id: string }
+        Returns: Json
+      }
+      admin_get_giveaway_draw_summary: {
+        Args: { p_giveaway_id: string }
+        Returns: Json
+      }
+      admin_get_giveaway_participant: {
+        Args: { p_participant_id: string }
+        Returns: Json
+      }
+      admin_get_giveaway_participants_overview: {
+        Args: { p_giveaway_id: string }
+        Returns: Json
+      }
       admin_issue_coupon_reward_retroactively: {
         Args: { p_coupon_id: string; p_dry_run?: boolean }
         Returns: Json
@@ -1582,6 +2560,52 @@ export type Database = {
       admin_link_order_to_customer: {
         Args: { p_order_id: string; p_user_id: string }
         Returns: Json
+      }
+      admin_list_giveaway_draw_entries: {
+        Args: { p_draw_id: string; p_limit?: number; p_offset?: number }
+        Returns: {
+          entries: number
+          identity_key: string
+          ordinal: number
+          public_label: string
+          source: string
+          ticket_from: number
+          ticket_to: number
+          total_count: number
+        }[]
+      }
+      admin_list_giveaway_participants: {
+        Args: {
+          p_eligibility?: string
+          p_giveaway_id: string
+          p_limit?: number
+          p_min_entries?: number
+          p_offset?: number
+          p_reason?: string
+          p_search?: string
+          p_source?: string
+        }
+        Returns: {
+          base_entries: number
+          bonus_entries: number
+          email: string
+          excluded_at: string
+          exclusion_reason: string
+          full_name: string
+          id: string
+          identity_key: string
+          ineligible_reason: string
+          is_active: boolean
+          is_eligible: boolean
+          profile_url: string
+          rank_level: number
+          source: string
+          total_count: number
+          total_entries: number
+          updated_at: string
+          user_id: string
+          username: string
+        }[]
       }
       admin_list_product_variants: {
         Args: { p_limit?: number; p_offset?: number; p_search?: string }
@@ -1656,6 +2680,22 @@ export type Database = {
           total_count: number
         }[]
       }
+      admin_recalculate_giveaway: {
+        Args: { p_giveaway_id: string }
+        Returns: Json
+      }
+      admin_reject_giveaway_candidate: {
+        Args: { p_draw_id: string; p_reason: string }
+        Returns: Json
+      }
+      admin_save_giveaway: {
+        Args: {
+          p_expected_updated_at: string
+          p_giveaway_id: string
+          p_payload: Json
+        }
+        Returns: Json
+      }
       admin_search_customers: {
         Args: { p_limit?: number; p_query: string }
         Returns: {
@@ -1672,6 +2712,38 @@ export type Database = {
       }
       admin_set_coupon_reward_active: {
         Args: { p_coupon_id: string; p_is_active: boolean }
+        Returns: Json
+      }
+      admin_set_giveaway_participant_exclusion: {
+        Args: {
+          p_excluded: boolean
+          p_participant_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      admin_set_giveaway_result_published: {
+        Args: { p_giveaway_id: string; p_published: boolean }
+        Returns: Json
+      }
+      admin_set_giveaway_status: {
+        Args: {
+          p_action: string
+          p_giveaway_id: string
+          p_publish_at?: string
+          p_reason?: string
+        }
+        Returns: Json
+      }
+      admin_stage_giveaway_import: {
+        Args: {
+          p_expected_records: number
+          p_failure_reason?: string
+          p_giveaway_id: string
+          p_platform: string
+          p_request_id: string
+          p_summary: Json
+        }
         Returns: Json
       }
       admin_update_coupon_reward: {
@@ -1952,6 +3024,8 @@ export type Database = {
           username: string
         }[]
       }
+      get_public_giveaway: { Args: { p_slug: string }; Returns: Json }
+      get_public_giveaways: { Args: { p_active_only?: boolean }; Returns: Json }
       get_ranking_top: {
         Args: { p_limit?: number }
         Returns: {
@@ -1981,6 +3055,74 @@ export type Database = {
           username: string
         }[]
       }
+      giveaway_active_batch: {
+        Args: { p_giveaway_id: string; p_platform: string }
+        Returns: string
+      }
+      giveaway_assert_imports_open: {
+        Args: { p_g: Database["public"]["Tables"]["giveaways"]["Row"] }
+        Returns: undefined
+      }
+      giveaway_batch_summary: {
+        Args: {
+          p_batch: Database["public"]["Tables"]["giveaway_import_batches"]["Row"]
+        }
+        Returns: Json
+      }
+      giveaway_compute_result: {
+        Args: { p_giveaway_id: string }
+        Returns: string
+      }
+      giveaway_draw_result: {
+        Args: {
+          p_draw: Database["public"]["Tables"]["giveaway_draws"]["Row"]
+          p_replayed: boolean
+        }
+        Returns: Json
+      }
+      giveaway_effective_status: {
+        Args: {
+          p_ends_at: string
+          p_now: string
+          p_starts_at: string
+          p_status: string
+        }
+        Returns: string
+      }
+      giveaway_engine_config: { Args: { p_giveaway_id: string }; Returns: Json }
+      giveaway_has_draw: { Args: { p_giveaway_id: string }; Returns: boolean }
+      giveaway_is_public: {
+        Args: { p_now: string; p_published_at: string; p_status: string }
+        Returns: boolean
+      }
+      giveaway_public_card: {
+        Args: {
+          p_g: Database["public"]["Tables"]["giveaways"]["Row"]
+          p_now: string
+        }
+        Returns: Json
+      }
+      giveaway_public_label: {
+        Args: {
+          p_participant: Database["public"]["Tables"]["giveaway_participants"]["Row"]
+        }
+        Returns: string
+      }
+      giveaway_redraw_pool: {
+        Args: { p_giveaway_id: string }
+        Returns: {
+          entries: number
+          identity_key: string
+          participant_id: string
+          public_label: string
+          source: string
+        }[]
+      }
+      giveaway_ticket_from_bytes: {
+        Args: { p_bytes: string; p_total: number }
+        Returns: number
+      }
+      giveaway_valid_image_url: { Args: { p_url: string }; Returns: boolean }
       grant_level_coupons: { Args: { p_user_id: string }; Returns: number }
       grant_order_xp: { Args: { p_order_id: string }; Returns: Json }
       increase_decant_pool: {

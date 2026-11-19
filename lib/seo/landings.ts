@@ -119,10 +119,15 @@ export function landingContext(result: LandingResult): LandingContext {
  * catalog clamps when `?page=` is past the end), so an out-of-range URL
  * canonicalises to a real page instead of duplicating the last one. A landing
  * with no products is `noindex`: better absent than thin.
+ *
+ * `filteredView`: the landing honours its own search/category/sort params
+ * (/decants does). Such a view is `noindex, follow`, like a filtered
+ * /products URL, and still canonicalises to the plain page of the series.
  */
 export function landingMetadata(
   landing: CatalogLanding,
-  result: LandingResult
+  result: LandingResult,
+  { filteredView = false }: { filteredView?: boolean } = {}
 ): Metadata {
   const page = result.currentPage;
 
@@ -130,7 +135,7 @@ export function landingMetadata(
     title: page > 1 ? `${landing.title} – Página ${page}` : landing.title,
     description: landing.description(landingContext(result)),
     path: catalogCanonicalPath(landing.path, page),
-    robots: result.totalProducts === 0 ? NOINDEX_FOLLOW : undefined,
+    robots: result.totalProducts === 0 || filteredView ? NOINDEX_FOLLOW : undefined,
   });
 }
 

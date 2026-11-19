@@ -30,6 +30,7 @@ export interface NavLink {
 export const NAV_LINKS: readonly NavLink[] = [
   { label: "Perfumes", href: "/products" },
   { label: "Ranking y Premios", href: "/ranking" },
+  { label: "Sorteos", href: "/sorteos" },
   { label: "Cómo comprar", href: "/howtobuy" },
 ] as const;
 
