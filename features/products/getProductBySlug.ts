@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { supabase } from "@/lib/supabase/client";
 import type { ProductDetailData } from "@/types/product";
+import { attachCombosToDetail, comboProductIds, fetchComboItems } from "@/lib/combos/components";
 
 /**
  * Fetch a single product by slug for the public detail page.
@@ -55,5 +56,11 @@ export const getProductBySlug = cache(async function getProductBySlug(
     return null;
   }
 
-  return data as unknown as ProductDetailData | null;
+  const product = data as unknown as ProductDetailData | null;
+  if (!product) return null;
+
+  // A combo's units come from its perfumes' pools (hidden perfumes included).
+  const comboIds = comboProductIds([product]);
+  if (comboIds.length === 0) return product;
+  return attachCombosToDetail(product, await fetchComboItems(comboIds));
 });

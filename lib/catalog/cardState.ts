@@ -1,4 +1,4 @@
-import { availableUnits, resolveAvailability } from "@/lib/stock";
+import { availableUnits, isDecantLike, resolveAvailability } from "@/lib/stock";
 import type { ProductCardData, ProductCardVariant } from "@/types/product";
 
 /**
@@ -11,7 +11,9 @@ import type { ProductCardData, ProductCardVariant } from "@/types/product";
  *   2. the supplier       KROV can order that bottle ("Por encargo"); this is NOT
  *                         stock - it is a promise to ask, never to ship
  *   3. decants            poured from the parent's shared ml pool; a decant is
- *                         available only if floor(pool / size) >= 1
+ *                         available only if floor(pool / size) >= 1. A decant
+ *                         COMBO is treated as a decant here: poured on demand,
+ *                         never a bottle, its units from its perfumes' pools
  *
  * The card shows ONE primary state, by strict precedence:
  *
@@ -157,10 +159,11 @@ function breakdown(product: CardInput): VariantBreakdown | null {
 
   // Smallest first: a stable, predictable order for "first that qualifies".
   const variants = [...source].sort((a, b) => a.size_ml - b.size_ml);
-  const bottles = variants.filter((v) => v.product_type !== "decant");
-  const decants = variants.filter((v) => v.product_type === "decant");
+  const bottles = variants.filter((v) => !isDecantLike(v.product_type));
+  const decants = variants.filter((v) => isDecantLike(v.product_type));
 
-  // A decant is purchasable only if the shared pool can fill at least one of it.
+  // A decant is purchasable only if the shared pool can fill at least one of it
+  // (for a combo: if every one of its perfumes' pools can).
   const decantsAvailable = decants.filter((d) => availableUnits(d, pool) > 0);
   const decantFromMl =
     decantsAvailable.length > 0 ? Math.min(...decantsAvailable.map((d) => d.size_ml)) : null;
@@ -252,7 +255,7 @@ export function resolveCardState(product: CardInput): CardState | null {
     status: "sold_out",
     action: "none",
     presented: shown,
-    kind: shown.product_type === "decant" ? "decants" : "bottle",
+    kind: isDecantLike(shown.product_type) ? "decants" : "bottle",
     // The price stays readable, but a promotion on something nobody can buy is
     // not advertised: no struck-through price, no discount badge.
     price: { current: listed.current, original: null, discountPercent: null },

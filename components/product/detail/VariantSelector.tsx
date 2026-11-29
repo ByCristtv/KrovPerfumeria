@@ -16,6 +16,7 @@ const TYPE_LABEL: Record<string, string> = {
   full_size: "Full size",
   decant: "Decant",
   set: "Set",
+  decant_combo: "Combo",
 };
 
 /**
@@ -27,6 +28,8 @@ const GROUP_ORDER: { type: ProductTypes; heading: string;}[] = [
   { type: "full_size", heading: "Frasco" },
   { type: "decant", heading: "Decants" },
   { type: "set", heading: "Sets" },
+  // A combo size is the amount of EACH perfume ("5 ml c/u").
+  { type: "decant_combo", heading: "Combo de decants" },
 ];
 
 const serif = "var(--font-krov-display), 'Cormorant Garamond', Georgia, serif";
@@ -128,6 +131,9 @@ function VariantCard({ variant, selected, status, onClick }: VariantCardProps) {
           style={{ fontFamily: serif }}
         >
           {variant.size_ml} ml
+          {variant.product_type === "decant_combo" && (
+            <span className="ml-1 text-[11px] text-krov-ash">c/u</span>
+          )}
         </span>
         {/* Phones only: the headline price is the selected size's, so the chips
             carry each size's own price to compare without tapping through. */}

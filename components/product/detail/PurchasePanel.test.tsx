@@ -203,3 +203,62 @@ describe("PurchasePanel: sold out", () => {
     expect(screen.getByRole("button", { name: "Agotado" })).toBeDisabled();
   });
 });
+
+describe("PurchasePanel: decant combo", () => {
+  function renderCombo(pools: number[], sizeMl = 5) {
+    const variant = makeVariant({
+      id: "combo-5",
+      product_type: "decant_combo",
+      size_ml: sizeMl,
+      stock: 0,
+      combo_components: pools.map((pool_ml) => ({ pool_ml })),
+    });
+    const product = makeProduct({
+      name: "Combo Verano",
+      product_variants: [variant],
+      decant_stock_ml: 0,
+      combo_items: [
+        { productId: "p1", name: "Eros Flame", brand: "Versace", slug: "eros-flame", isListed: true, poolMl: pools[0] },
+        { productId: "p2", name: "Odyssey Aqua", brand: "Armaf", slug: "odyssey-aqua", isListed: false, poolMl: pools[1] },
+      ],
+    });
+    const availability = resolveAvailability(variant, product.decant_stock_ml);
+    render(
+      <PurchasePanel
+        product={product}
+        selectedVariant={variant}
+        variants={[variant]}
+        quantity={1}
+        effectivePrice={9_000}
+        hasOffer={false}
+        availability={availability}
+        inquiryUrl={null}
+        availableStock={availability.units}
+        wholesaleEligible={false}
+        onSelectVariant={vi.fn()}
+        onIncrement={vi.fn()}
+        onDecrement={vi.fn()}
+        onSetQuantity={vi.fn()}
+        onAddToCart={vi.fn()}
+      />
+    );
+  }
+
+  it("lists the perfumes, links only listed ones, and states the ml of each", () => {
+    renderCombo([40, 12]);
+    expect(screen.getByText("Este combo incluye")).toBeInTheDocument();
+    expect(screen.getByText("5 ml de cada perfume")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Eros Flame" })).toHaveAttribute("href", "/products/eros-flame");
+    // A hidden perfume is named but never linked (its page would 404).
+    expect(screen.getByText("Odyssey Aqua")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Odyssey Aqua" })).not.toBeInTheDocument();
+    expect(screen.getByText("Combo de decants")).toBeInTheDocument();
+    expect(addToCart()).toBeEnabled();
+  });
+
+  it("is sold out when one perfume cannot fill a unit, even if the hidden one is the short one", () => {
+    renderCombo([40, 4]);
+    expect(addToCart()).not.toBeInTheDocument();
+    expect(screen.getAllByText("Agotado").length).toBeGreaterThan(0);
+  });
+});

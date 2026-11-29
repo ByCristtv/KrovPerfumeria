@@ -129,6 +129,8 @@ function itemsPanel(data: OrderNotificationData): string {
       const size =
         item.productType === "decant"
           ? `Decant · ${esc(item.sizeMl)} ml`
+          : item.productType === "decant_combo"
+            ? `Combo de decants · ${esc(item.sizeMl)} ml c/u`
           : item.productType === "set"
             ? "Set"
             : `${esc(item.sizeMl)} ml`;
@@ -136,7 +138,12 @@ function itemsPanel(data: OrderNotificationData): string {
         `<div style="color:${brand.text};font-weight:600;">${esc(
           item.brandName
         )} — ${esc(item.productName)}</div>` +
-        `<div style="color:${brand.muted};font-size:12px;margin-top:2px;">${size}</div>`;
+        `<div style="color:${brand.muted};font-size:12px;margin-top:2px;">${size}</div>` +
+        (item.comboContents && item.comboContents.length > 0
+          ? `<div style="color:${brand.muted};font-size:12px;margin-top:4px;">Incluye: ${item.comboContents
+              .map((c) => esc(c))
+              .join(" · ")}</div>`
+          : "");
       return (
         `<tr>` +
         `<td style="padding:10px 0;border-bottom:1px solid ${brand.border};vertical-align:top;">${name}</td>` +
@@ -348,6 +355,8 @@ function buildText(
     const size =
       item.productType === "decant"
         ? ` (Decant ${item.sizeMl} ml)`
+        : item.productType === "decant_combo"
+          ? ` (Combo de decants ${item.sizeMl} ml c/u)`
         : item.productType === "set"
           ? " (Set)"
           : ` (${item.sizeMl} ml)`;
@@ -356,6 +365,9 @@ function buildText(
         item.unitPrice
       )}`
     );
+    if (item.comboContents && item.comboContents.length > 0) {
+      lines.push(`      Incluye: ${item.comboContents.join(" · ")}`);
+    }
   }
   lines.push("");
   lines.push("RESUMEN DE PAGO");

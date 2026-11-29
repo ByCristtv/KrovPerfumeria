@@ -8,6 +8,7 @@ import QuantityStepper from "./QuantityStepper";
 import AddToCartButton from "./AddToCartButton";
 import InquiryButton from "./InquiryButton";
 import WholesalePanel from "./WholesalePanel";
+import ComboContents from "./ComboContents";
 import type { ProductDetailData, ProductVariant } from "@/types/product";
 import type { Availability } from "@/lib/stock";
 import {
@@ -117,6 +118,10 @@ export default function PurchasePanel({
       )}
 
       <span aria-hidden className="krov-rule hidden h-px w-full md:block" />
+
+      {product.combo_items && product.combo_items.length > 0 && (
+        <ComboContents items={product.combo_items} sizeMl={selectedVariant.size_ml} />
+      )}
 
       <VariantSelector
         variants={variants}

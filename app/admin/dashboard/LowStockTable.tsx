@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useLowStock, type LowStockRow } from "@/hooks/useAnalytics";
 import { useDecantStock } from "@/hooks/useDecantStock";
 import type { DecantStockRow } from "@/types/product";
+import { isDecantLike } from "@/lib/stock";
 
 interface Props {
   threshold?: number;
@@ -120,10 +121,11 @@ function ViewToggle({
 function ProductsView({ threshold }: { threshold: number }) {
   const { data, isLoading, isError, error } = useLowStock({ threshold });
 
-  // Decants report stock 0 by design (their inventory is the ml pool), so they
-  // must never appear in the unit-stock list.
+  // Decants and combos report stock 0 by design (their inventory is ml pools),
+  // so they must never appear in the unit-stock list. A combo's limit is its
+  // perfumes' pools, which the Decants view already lists.
   const rows = useMemo(
-    () => (data ?? []).filter((r) => r.product_type !== "decant"),
+    () => (data ?? []).filter((r) => !isDecantLike(r.product_type)),
     [data]
   );
 

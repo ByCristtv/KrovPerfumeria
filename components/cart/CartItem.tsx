@@ -87,8 +87,12 @@ export default function CartItem({
                                 {product_name}
                             </h3>
                             <p className="mt-0.5 text-[11px] uppercase tracking-[0.16em] text-krov-dust">
-                                {size_ml} ml ·{" "}
-                                {product_type === "full_size" ? "Frasco original" : "Decant"}
+                                {size_ml} ml{product_type === "decant_combo" ? " c/u" : ""} ·{" "}
+                                {product_type === "full_size"
+                                    ? "Frasco original"
+                                    : product_type === "decant_combo"
+                                      ? "Combo de decants"
+                                      : "Decant"}
                             </p>
 
                             {isWholesale && (

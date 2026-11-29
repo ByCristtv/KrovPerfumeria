@@ -48,6 +48,7 @@ const TYPE_LABEL: Record<ProductTypes, string> = {
   full_size: "Botella",
   decant: "Decant",
   set: "Set",
+  decant_combo: "Combo de decants",
 };
 
 /**
@@ -129,15 +130,18 @@ function AvailabilityBadge({ status }: { status: CardStatus }) {
  */
 function presentationLabel(state: CardState): string {
   const v = state.presented;
+  // A combo's size is the amount of EACH perfume it contains.
+  const isCombo = v.product_type === "decant_combo";
+  const each = isCombo ? " c/u" : "";
 
   const segments =
     state.status === "decants_only"
       ? state.decantsAvailable.length > 1
-        ? ["Decants disponibles", `Desde ${state.decantFromMl} ml`]
-        : ["Decant", `${v.size_ml} ml`]
+        ? [isCombo ? TYPE_LABEL.decant_combo : "Decants disponibles", `Desde ${state.decantFromMl} ml${each}`]
+        : [isCombo ? TYPE_LABEL.decant_combo : "Decant", `${v.size_ml} ml${each}`]
       : [
           TYPE_LABEL[v.product_type],
-          `${v.size_ml} ml`,
+          `${v.size_ml} ml${each}`,
           ...(state.status === "made_to_order" ? ["Por encargo"] : []),
         ];
 

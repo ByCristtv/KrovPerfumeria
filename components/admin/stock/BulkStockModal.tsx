@@ -12,6 +12,7 @@ import { ADMIN_PRODUCTS_QUERY_KEY } from "@/features/admin/getProductsAdmin";
 import { PRODUCTS_QUERY_KEY } from "@/hooks/useProducts";
 import { classifyVariantWrite } from "@/lib/admin/homepageOffers";
 import { notifyHomepageOffers } from "@/features/admin/notifyHomepageOffers";
+import { isDecantLike } from "@/lib/stock";
 
 interface BulkStockModalProps {
   open: boolean;
@@ -53,9 +54,10 @@ export default function BulkStockModal({
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Selectable variants: everything EXCEPT decants (pool-managed elsewhere).
+  // Selectable variants: everything EXCEPT decants and combos (their liquid is
+  // pool-managed elsewhere; the DB refuses stock on them anyway).
   const stockableVariants = useMemo(
-    () => variants.filter((v) => v.product_type !== "decant"),
+    () => variants.filter((v) => !isDecantLike(v.product_type)),
     [variants]
   );
 
@@ -164,7 +166,7 @@ export default function BulkStockModal({
       open={open}
       onClose={resetAndClose}
       title="Registrar entrada de stock"
-      subtitle="Ingresa unidades para una o varias variantes (no aplica a decants)"
+      subtitle="Ingresa unidades para una o varias variantes (no aplica a decants ni combos)"
       maxWidthClassName="max-w-2xl"
       closeOnBackdrop={!submitting}
     >

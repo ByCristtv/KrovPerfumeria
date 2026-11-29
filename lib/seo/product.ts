@@ -40,10 +40,19 @@ export function concentrationLabel(raw: string | null | undefined): string {
   return CONCENTRATION_LABELS[value.toUpperCase().replace(/\./g, "")] ?? value;
 }
 
-/** "Rayhaan Lion" — brand first, unless the product name already carries it. */
+/** A decant-combo product (several perfumes, sold by the ml of each). */
+function isComboProduct(product: ProductDetailData): boolean {
+  return product.product_variants.some((v) => v.product_type === "decant_combo");
+}
+
+/**
+ * "Rayhaan Lion" — brand first, unless the product name already carries it.
+ * A combo is named as is: its brand is the store's own, and its perfumes'
+ * brands are listed on the page.
+ */
 export function productDisplayName(product: ProductDetailData): string {
   const brand = product.brands?.name?.trim() ?? "";
-  if (!brand || product.name.toLowerCase().includes(brand.toLowerCase())) {
+  if (!brand || isComboProduct(product) || product.name.toLowerCase().includes(brand.toLowerCase())) {
     return product.name;
   }
   return `${brand} ${product.name}`;
@@ -55,7 +64,8 @@ export function productDisplayName(product: ProductDetailData): string {
  */
 export function productTitle(product: ProductDetailData): string {
   const name = productDisplayName(product);
-  const concentration = concentrationLabel(product.concentration);
+  // A combo mixes perfumes; one concentration does not describe it.
+  const concentration = isComboProduct(product) ? "" : concentrationLabel(product.concentration);
   if (!concentration || name.toLowerCase().includes(concentration.toLowerCase())) {
     return name;
   }
@@ -137,6 +147,7 @@ export function variantLabel(
   const size = `${variant.size_ml} ml`;
   if (variant.product_type === "decant") return `${size} · Decant`;
   if (variant.product_type === "set") return `${size} · Set`;
+  if (variant.product_type === "decant_combo") return `${size} c/u · Combo de decants`;
   return size;
 }
 

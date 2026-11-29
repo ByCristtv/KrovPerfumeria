@@ -42,6 +42,18 @@ describe("useCartStore.addItem", () => {
     expect(useCartStore.getState().cart).toEqual([]);
   });
 
+  it("re-adding refreshes a stale cap instead of zeroing the line (signed-in cart rebuilt with stock 0)", () => {
+    useCartStore.setState({ cart: [{ ...line({ product_type: "decant", stock: 0 }), quantity: 1 }] });
+    useCartStore.getState().addItem(line({ product_type: "decant", stock: 33 }));
+    expect(useCartStore.getState().cart[0]).toMatchObject({ quantity: 2, stock: 33 });
+  });
+
+  it("re-adding never lowers the quantity, even when fewer units are left now", () => {
+    useCartStore.setState({ cart: [{ ...line({ stock: 5 }), quantity: 3 }] });
+    useCartStore.getState().addItem(line({ stock: 2 }));
+    expect(useCartStore.getState().cart[0]).toMatchObject({ quantity: 3, stock: 2 });
+  });
+
   it("refusing one line leaves the rest of the cart untouched", () => {
     const { addItem } = useCartStore.getState();
     addItem(line({ variant_id: "ok", stock: 3 }));

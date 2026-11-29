@@ -1,5 +1,7 @@
 import { cache } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { fetchComboItems, toComboComponents } from "@/lib/combos/components";
+import type { ComboComponentStock } from "@/lib/stock";
 import {
   getCatalogCardsByIds,
   resolveCategoryFilter,
@@ -34,17 +36,20 @@ const EMPTY = (pageSize: number): CatalogPageResult => ({
   pageSize,
 });
 
-/** Every active decant variant of an active product, with its parent's pool. */
+/** Variant types the decants catalogue lists: plain decants and decant combos. */
+const DECANT_LIKE_TYPES = ["decant", "decant_combo"] as const;
+
+/** Every active decant / combo variant of an active product, with its parent's pool. */
 async function fetchDecantVariantRows(): Promise<DecantVariantRow[] | null> {
   const { data, error } = await supabase
     .from("product_variants")
     .select(
-      `product_id, price, offer_price, is_on_offer, size_ml, stock,
+      `product_id, product_type, price, offer_price, is_on_offer, size_ml, stock,
        product:products!product_variants_product_id_fkey!inner (
          id, name, is_active, is_trending, decant_stock_ml, gender
        )`
     )
-    .eq("product_type", "decant")
+    .in("product_type", [...DECANT_LIKE_TYPES])
     .eq("is_active", true)
     .eq("product.is_active", true)
     .limit(DECANT_VARIANT_CAP);
@@ -58,6 +63,22 @@ async function fetchDecantVariantRows(): Promise<DecantVariantRow[] | null> {
     console.warn(`fetchDecantVariantRows hit the ${DECANT_VARIANT_CAP}-row cap; raise it.`);
   }
   return rows;
+}
+
+/**
+ * Perfume pools of the combos among the rows (one lookup, only when there are
+ * combos). Hidden perfumes are included: only their liquid counts.
+ */
+async function comboPools(
+  rows: readonly DecantVariantRow[]
+): Promise<Map<string, ComboComponentStock[]>> {
+  const ids = rows.filter((r) => r.product_type === "decant_combo").map((r) => r.product_id);
+  const pools = new Map<string, ComboComponentStock[]>();
+  if (ids.length === 0) return pools;
+  for (const [productId, items] of await fetchComboItems(ids)) {
+    pools.set(productId, toComboComponents(items));
+  }
+  return pools;
 }
 
 /** Ids of products associated with a commercial category (Árabe, Nicho, …). */
@@ -123,7 +144,7 @@ export const getDecantCatalogPage = cache(
     const rows = await fetchDecantVariantRows();
     if (!rows) return EMPTY(pageSize);
 
-    const filtered = await applyDecantFilters(buildDecantListings(rows), {
+    const filtered = await applyDecantFilters(buildDecantListings(rows, await comboPools(rows)), {
       query,
       category,
       orderBy,

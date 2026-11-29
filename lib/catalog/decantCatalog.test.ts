@@ -145,3 +145,29 @@ describe("paginateIds", () => {
     expect(paginateIds([], 1, 20)).toEqual({ pageIds: [], currentPage: 1, totalPages: 1 });
   });
 });
+
+describe("buildDecantListings — decant combos", () => {
+  const combo = (productId: string, sizeMl: number, price: number, opts: Parameters<typeof row>[3] = {}) => ({
+    ...row(productId, sizeMl, price, { pool: 0, ...opts }), // the combo product's own pool is irrelevant
+    product_type: "decant_combo" as const,
+  });
+
+  it("lists a combo whose every perfume can pour one unit, priced like any decant", () => {
+    const pools = new Map([["combo", [{ pool_ml: 50 }, { pool_ml: 5 }]]]);
+    const listings = buildDecantListings([combo("combo", 5, 9000), combo("combo", 10, 16000)], pools);
+    expect(listings).toEqual([
+      { productId: "combo", name: "combo", gender: "unisex", isTrending: false, fromPrice: 9000 },
+    ]);
+  });
+
+  it("drops a combo when ONE perfume is short, or when its perfumes are unknown", () => {
+    const short = new Map([["combo", [{ pool_ml: 50 }, { pool_ml: 4 }]]]);
+    expect(buildDecantListings([combo("combo", 5, 9000)], short)).toEqual([]);
+    expect(buildDecantListings([combo("combo", 5, 9000)])).toEqual([]);
+  });
+
+  it("never reads a combo through its own product pool", () => {
+    const listings = buildDecantListings([combo("combo", 5, 9000, { pool: 500 })], new Map([["combo", []]]));
+    expect(listings).toEqual([]);
+  });
+});

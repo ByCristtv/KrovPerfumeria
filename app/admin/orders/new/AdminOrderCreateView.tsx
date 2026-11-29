@@ -39,6 +39,7 @@ import type {
   AdminShippingMethod,
 } from "@/types/adminOrder";
 import type { AdminVariantRow } from "@/types/product";
+import { isDecantLike } from "@/lib/stock";
 
 interface CartLine {
   variant: AdminVariantRow;
@@ -49,19 +50,21 @@ const TYPE_LABEL: Record<string, string> = {
   full_size: "Full size",
   decant: "Decant",
   set: "Set",
+  decant_combo: "Combo de decants",
 };
 
 function effectivePrice(v: AdminVariantRow): number {
   return v.is_on_offer && v.offer_price != null ? v.offer_price : v.price;
 }
 
-/** Decants draw from a shared ml pool (variant.stock is 0); the RPC is the
- * authoritative stock gate. For full_size/set we cap by the on-hand stock. */
+/** Decants and combos draw from ml pools (variant.stock is 0); the RPC is the
+ * authoritative stock gate (a short pool refuses the whole order). For
+ * full_size/set we cap by the on-hand stock. */
 function maxQtyFor(v: AdminVariantRow): number {
-  return v.product_type === "decant" ? 99 : Math.max(0, v.stock);
+  return isDecantLike(v.product_type) ? 99 : Math.max(0, v.stock);
 }
 function isSellable(v: AdminVariantRow): boolean {
-  return v.is_active && (v.product_type === "decant" || v.stock > 0);
+  return v.is_active && (isDecantLike(v.product_type) || v.stock > 0);
 }
 
 export default function AdminOrderCreateView() {
@@ -480,7 +483,7 @@ export default function AdminOrderCreateView() {
                             <span className="block text-[11px] text-krov-ash">
                               {v.size_ml} ml · {TYPE_LABEL[v.product_type] ?? v.product_type} ·{" "}
                               <span className="font-mono">{v.sku}</span>
-                              {v.product_type !== "decant" && ` · stock ${v.stock}`}
+                              {!isDecantLike(v.product_type) && ` · stock ${v.stock}`}
                             </span>
                           </span>
                           <span className="shrink-0 text-sm font-semibold text-krov-rose tabular-nums">
@@ -509,7 +512,7 @@ export default function AdminOrderCreateView() {
                     {lines.map((l) => {
                       const lineTotal = effectivePrice(l.variant) * l.quantity;
                       const overStock =
-                        l.variant.product_type !== "decant" &&
+                        !isDecantLike(l.variant.product_type) &&
                         l.quantity > l.variant.stock;
                       return (
                         <li key={l.variant.variant_id} className="flex items-center gap-3 py-3">

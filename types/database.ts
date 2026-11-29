@@ -1477,6 +1477,67 @@ export type Database = {
           },
         ]
       }
+      order_combo_deductions: {
+        Row: {
+          combo_variant_id: string
+          created_at: string
+          id: string
+          ml_per_unit: number
+          ml_total: number | null
+          order_id: string
+          quantity: number
+          source_brand: string | null
+          source_name: string
+          source_product_id: string
+        }
+        Insert: {
+          combo_variant_id: string
+          created_at?: string
+          id?: string
+          ml_per_unit: number
+          ml_total?: number | null
+          order_id: string
+          quantity: number
+          source_brand?: string | null
+          source_name: string
+          source_product_id: string
+        }
+        Update: {
+          combo_variant_id?: string
+          created_at?: string
+          id?: string
+          ml_per_unit?: number
+          ml_total?: number | null
+          order_id?: string
+          quantity?: number
+          source_brand?: string | null
+          source_name?: string
+          source_product_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_combo_deductions_combo_variant_id_fkey"
+            columns: ["combo_variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_combo_deductions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_combo_deductions_source_product_id_fkey"
+            columns: ["source_product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_items: {
         Row: {
           brand_name: string
@@ -1800,6 +1861,42 @@ export type Database = {
           {
             foreignKeyName: "product_categories_product_id_fkey"
             columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_combo_items: {
+        Row: {
+          combo_product_id: string
+          created_at: string
+          position: number
+          source_product_id: string
+        }
+        Insert: {
+          combo_product_id: string
+          created_at?: string
+          position?: number
+          source_product_id: string
+        }
+        Update: {
+          combo_product_id?: string
+          created_at?: string
+          position?: number
+          source_product_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_combo_items_combo_product_id_fkey"
+            columns: ["combo_product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_combo_items_source_product_id_fkey"
+            columns: ["source_product_id"]
             isOneToOne: false
             referencedRelation: "products"
             referencedColumns: ["id"]
@@ -2710,6 +2807,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_set_combo_items: {
+        Args: { p_combo_product_id: string; p_source_product_ids: string[] }
+        Returns: Json
+      }
       admin_set_coupon_reward_active: {
         Args: { p_coupon_id: string; p_is_active: boolean }
         Returns: Json
@@ -2968,6 +3069,10 @@ export type Database = {
         }
         Returns: Json
       }
+      decrease_combo_pools: {
+        Args: { p_order_id: string; p_quantity: number; p_variant_id: string }
+        Returns: undefined
+      }
       decrease_decant_pool: {
         Args: { p_ml: number; p_order_id: string; p_product_id: string }
         Returns: undefined
@@ -2989,6 +3094,19 @@ export type Database = {
           p_status: string
         }
         Returns: undefined
+      }
+      get_combo_components: {
+        Args: { p_combo_product_ids: string[] }
+        Returns: {
+          brand_name: string
+          combo_product_id: string
+          decant_stock_ml: number
+          is_listed: boolean
+          name: string
+          position: number
+          slug: string
+          source_product_id: string
+        }[]
       }
       get_friend_profile: {
         Args: { p_friend_user_id: string }
@@ -3236,7 +3354,7 @@ export type Database = {
     Enums: {
       order_status: "pending" | "received" | "shipped" | "denied"
       payment_status: "pending" | "paid" | "failed" | "refunded"
-      product_type: "full_size" | "decant" | "set"
+      product_type: "full_size" | "decant" | "set" | "decant_combo"
       stock_movement_reason:
         | "manual_adjustment"
         | "order_placed"
@@ -3375,7 +3493,7 @@ export const Constants = {
     Enums: {
       order_status: ["pending", "received", "shipped", "denied"],
       payment_status: ["pending", "paid", "failed", "refunded"],
-      product_type: ["full_size", "decant", "set"],
+      product_type: ["full_size", "decant", "set", "decant_combo"],
       stock_movement_reason: [
         "manual_adjustment",
         "order_placed",

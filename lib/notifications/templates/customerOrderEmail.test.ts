@@ -85,3 +85,38 @@ describe("renderCustomerOrderConfirmationEmail", () => {
     }
   });
 });
+
+describe("decant combo lines", () => {
+  const withCombo = (): OrderNotificationData => {
+    const data = makeData("card");
+    data.items = [
+      {
+        productName: "Combo Verano",
+        brandName: "KROV",
+        productType: "decant_combo",
+        sizeMl: 5,
+        sku: "KRV-CMB-5",
+        quantity: 1,
+        unitPrice: 9_000,
+        lineTotal: 9_000,
+        comboContents: ["Armaf — Odyssey Aqua", "Versace — Eros Flame"],
+      },
+    ];
+    return data;
+  };
+
+  it("names the size as ml of each perfume and lists what the combo contains", () => {
+    const email = renderCustomerOrderConfirmationEmail(withCombo(), CTX);
+    expect(email.text).toContain("(Combo de decants 5 ml c/u)");
+    expect(email.text).toContain("Incluye: Armaf — Odyssey Aqua · Versace — Eros Flame");
+    expect(email.html).toContain("Combo de decants · 5 ml c/u");
+    expect(email.html).toContain("Incluye: Armaf — Odyssey Aqua · Versace — Eros Flame");
+  });
+
+  it("escapes perfume names in the HTML", () => {
+    const data = withCombo();
+    data.items[0].comboContents = ["<b>Evil</b>"];
+    const email = renderCustomerOrderConfirmationEmail(data, CTX);
+    expect(email.html).not.toContain("<b>Evil</b>");
+  });
+});

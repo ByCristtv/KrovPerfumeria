@@ -1,4 +1,4 @@
-import { availableUnits } from "@/lib/stock";
+import { availableUnits, isDecantCombo, type ComboComponentStock } from "@/lib/stock";
 import { cardPrice } from "@/lib/catalog/cardState";
 import type { ProductGender } from "@/types/product";
 import type { ProductOrderBy } from "@/types/productFilter";
@@ -9,7 +9,8 @@ import type { ProductOrderBy } from "@/types/productFilter";
  * A product belongs to /decants when it is active and at least ONE of its
  * active decant variants can be poured right now — `floor(pool / size) >= 1`,
  * the same rule as the card (`resolveDecantCardState`) and the cart
- * (`availableUnits`). A perfume whose decants exist but whose pool is empty is
+ * (`availableUnits`). A decant COMBO counts the same way, judged by its
+ * perfumes' pools (the one that runs out first), never by its own product's. A perfume whose decants exist but whose pool is empty is
  * not "a decant you can buy", so it is not listed (the catalogue used to show
  * it as "Sin decants disponibles").
  *
@@ -22,6 +23,8 @@ import type { ProductOrderBy } from "@/types/productFilter";
 /** One active decant variant row as the eligibility query reads it. */
 export interface DecantVariantRow {
   product_id: string;
+  /** Absent on older payloads = a plain decant. */
+  product_type?: "decant" | "decant_combo";
   price: number;
   offer_price: number | null;
   is_on_offer: boolean;
@@ -52,15 +55,25 @@ export interface DecantListing {
  * pourable decant. Inactive parents and decants the pool cannot fill are
  * dropped here, whatever the query returned.
  */
-export function buildDecantListings(rows: readonly DecantVariantRow[]): DecantListing[] {
+export function buildDecantListings(
+  rows: readonly DecantVariantRow[],
+  /** Combo product id -> its perfumes' pools. A combo missing here is unpourable. */
+  comboComponents: ReadonlyMap<string, readonly ComboComponentStock[]> = new Map()
+): DecantListing[] {
   const byProduct = new Map<string, DecantListing>();
 
   for (const row of rows) {
     const product = row.product;
     if (!product || product.is_active !== true) continue;
 
+    const type = row.product_type ?? "decant";
     const units = availableUnits(
-      { product_type: "decant", size_ml: Number(row.size_ml), stock: row.stock },
+      {
+        product_type: type,
+        size_ml: Number(row.size_ml),
+        stock: row.stock,
+        combo_components: isDecantCombo(type) ? (comboComponents.get(product.id) ?? []) : undefined,
+      },
       product.decant_stock_ml
     );
     if (!(units >= 1)) continue;
@@ -72,7 +85,7 @@ export function buildDecantListings(rows: readonly DecantVariantRow[]): DecantLi
       is_on_offer: row.is_on_offer,
       stock: row.stock,
       size_ml: Number(row.size_ml),
-      product_type: "decant",
+      product_type: type,
     }).current;
 
     const existing = byProduct.get(product.id);

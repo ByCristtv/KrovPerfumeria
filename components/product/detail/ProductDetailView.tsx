@@ -28,6 +28,7 @@ const TYPE_LABEL: Record<string, string> = {
   full_size: "Full size",
   decant: "Decant",
   set: "Set",
+  decant_combo: "Combo de decants",
 };
 
 export default function ProductDetailView({
@@ -190,7 +191,9 @@ export default function ProductDetailView({
 
       <StickyPurchaseBar
         productName={product.name}
-        variantLabel={`${sel.selectedVariant.size_ml} ml · ${
+        variantLabel={`${sel.selectedVariant.size_ml} ml${
+          sel.selectedVariant.product_type === "decant_combo" ? " c/u" : ""
+        } · ${
           TYPE_LABEL[sel.selectedVariant.product_type] ||
           sel.selectedVariant.product_type
         }`}

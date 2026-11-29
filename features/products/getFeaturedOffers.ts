@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase/client";
 import { resolveAvailability } from "@/lib/stock";
+import { fetchComboItems, withComboStock } from "@/lib/combos/components";
 import { productPath } from "@/lib/seo/product";
 import type { FeaturedOffer, ProductTypes } from "@/types/product";
 
@@ -172,6 +173,19 @@ export function toFeaturedOffers(
 }
 
 /**
+ * Give on-offer combo variants their perfumes' pools, so `resolveAvailability`
+ * can judge them (a combo with no known liquid is sold out and never promoted).
+ */
+async function withOfferCombos(rows: OfferVariantRow[]): Promise<OfferVariantRow[]> {
+  const comboIds = rows
+    .filter((r) => r.product_type === "decant_combo" && r.product)
+    .map((r) => r.product!.id);
+  if (comboIds.length === 0) return rows;
+  const byProduct = await fetchComboItems(comboIds);
+  return rows.map((r) => (r.product ? withComboStock(r, byProduct.get(r.product.id)) : r));
+}
+
+/**
  * Products currently on offer, for the homepage hero carousel.
  *
  * Queried from the VARIANT side on purpose. The catalog's `onOffer` filter
@@ -235,7 +249,7 @@ export async function getFeaturedOffers(): Promise<FeaturedOffer[]> {
       );
     }
 
-    return toFeaturedOffers(rows);
+    return toFeaturedOffers(await withOfferCombos(rows));
   } catch (err) {
     console.error("getFeaturedOffers failed:", err instanceof Error ? err.message : err);
     return [];

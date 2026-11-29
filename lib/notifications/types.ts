@@ -21,8 +21,13 @@ export type OrderPaymentMethod = "card" | "sinpe" | "other";
 export interface OrderNotificationItem {
   productName: string;
   brandName: string;
-  /** full-size bottle vs. decant vs. set — so the owner knows what to prep. */
-  productType: "full_size" | "decant" | "set";
+  /** full-size bottle vs. decant vs. set vs. combo of decants — so the owner knows what to prep. */
+  productType: "full_size" | "decant" | "set" | "decant_combo";
+  /**
+   * Combo lines only: the perfumes it pours ("Versace — Eros Flame"), from the
+   * order's snapshot. Absent for every other line.
+   */
+  comboContents?: string[];
   sizeMl: number;
   sku: string;
   quantity: number;

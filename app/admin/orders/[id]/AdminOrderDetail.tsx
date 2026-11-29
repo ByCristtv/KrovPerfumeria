@@ -10,11 +10,14 @@ import {
 import { formatPrice } from "@/lib/format";
 import AdminContainer from "@/components/admin/ui/AdminContainer";
 import AdminPageHeader from "@/components/admin/ui/AdminPageHeader";
+import { comboPourLabel, comboPoursFor, type ComboDeductionRow } from "@/lib/combos/orders";
 
 interface OrderItem {
   id: string;
+  variant_id: string | null;
   product_name: string;
   brand_name: string;
+  product_type: string;
   size_ml: number;
   sku: string;
   quantity: number;
@@ -49,10 +52,45 @@ interface OrderData {
   created_at: string;
   updated_at: string;
   order_items: OrderItem[] | null;
+  /** Snapshot of what each combo line poured (from place_order). */
+  order_combo_deductions: ComboDeductionRow[] | null;
 }
 
 interface Props {
   order: OrderData;
+}
+
+/**
+ * What to pour for a combo line, from the order's own snapshot (never the
+ * combo's current list, which may have changed since).
+ */
+function ComboPourList({
+  pours,
+  quantity,
+}: {
+  pours: ReturnType<typeof comboPoursFor>;
+  quantity: number;
+}) {
+  if (pours.length === 0) {
+    return (
+      <p className="mt-1 text-xs text-amber-300">
+        Combo sin detalle de perfumes registrado en este pedido.
+      </p>
+    );
+  }
+  return (
+    <div className="mt-1.5 border-l border-krov-blood/50 pl-2.5">
+      <p className="text-[11px] uppercase tracking-wider text-krov-ash">
+        Servir {quantity > 1 ? `${quantity} × ` : ""}
+        {pours[0].mlPerUnit} ml de:
+      </p>
+      <ul className="text-xs text-krov-bone">
+        {pours.map((p) => (
+          <li key={comboPourLabel(p)}>{comboPourLabel(p)}</li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /**
@@ -249,10 +287,16 @@ export default function AdminOrderDetail({ order }: Props) {
                         {item.brand_name} — {item.product_name}
                       </p>
                       <p className="text-xs text-krov-ash">
-                        {item.size_ml} ml · cant. {item.quantity} ·{" "}
+                        {item.size_ml} ml{item.product_type === "decant_combo" ? " de cada perfume" : ""} · cant. {item.quantity} ·{" "}
                         <span className="font-mono">{item.sku}</span> ·{" "}
                         {formatPrice(item.unit_price)} c/u
                       </p>
+                      {item.product_type === "decant_combo" && (
+                        <ComboPourList
+                          pours={comboPoursFor(order.order_combo_deductions, item.variant_id)}
+                          quantity={item.quantity}
+                        />
+                      )}
                     </div>
                     <span className="text-sm text-krov-bone shrink-0 tabular-nums">
                       {formatPrice(item.line_total)}

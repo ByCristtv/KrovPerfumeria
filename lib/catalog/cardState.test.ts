@@ -514,3 +514,35 @@ describe("resolveDecantCardState: the /decants catalogue card", () => {
     expect(state(input).price.current).toBe(21_000);
   });
 });
+
+describe("decant combos on the card", () => {
+  const combo = (size: number, price: number, pools: number[] | undefined): ProductCardVariant => ({
+    ...decant(size, price),
+    id: `combo-${size}`,
+    product_type: "decant_combo",
+    combo_components: pools?.map((pool_ml) => ({ pool_ml })),
+  });
+
+  it("a combo with liquid in every perfume is a decants-only card, cheapest size first", () => {
+    const s = state(product([combo(5, 9_000, [30, 12]), combo(10, 16_000, [30, 12])]));
+    expect(s.status).toBe("decants_only");
+    expect(s.kind).toBe("decants");
+    expect(s.action).toBe("choose_decant");
+    expect(s.presented.id).toBe("combo-5");
+    expect(s.decantsAvailable.map((v) => v.id)).toEqual(["combo-5", "combo-10"]);
+  });
+
+  it("is sold out (and still a decant-kind card) when a perfume runs dry or is unknown", () => {
+    expect(state(product([combo(5, 9_000, [30, 2])])).status).toBe("sold_out");
+    const unknown = state(product([combo(5, 9_000, undefined)], 500));
+    expect(unknown.status).toBe("sold_out");
+    expect(unknown.kind).toBe("decants");
+  });
+
+  it("the /decants card presents the cheapest pourable combo", () => {
+    const s = resolveDecantCardState(product([combo(5, 9_000, [7, 7]), combo(10, 16_000, [7, 7])]));
+    expect(s?.status).toBe("decants_only");
+    expect(s?.price.current).toBe(9_000);
+    expect(s?.decantsAvailable.map((v) => v.id)).toEqual(["combo-5"]);
+  });
+});

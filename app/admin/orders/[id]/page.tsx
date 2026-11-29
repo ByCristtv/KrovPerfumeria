@@ -59,13 +59,22 @@ export default async function AdminOrderPage({ params }: AdminOrderPageProps) {
       updated_at,
       order_items (
         id,
+        variant_id,
         product_name,
         brand_name,
+        product_type,
         size_ml,
         sku,
         quantity,
         unit_price,
         line_total
+      ),
+      order_combo_deductions (
+        combo_variant_id,
+        source_name,
+        source_brand,
+        ml_per_unit,
+        quantity
       )
       `
     )

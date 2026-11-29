@@ -7,6 +7,7 @@ import {
   type GenderCategorySlug,
 } from "@/lib/catalogCategoryFilter";
 import type { ProductCardData } from "@/types/product";
+import { withCardCombos } from "@/lib/combos/components";
 import {
   PRODUCTS_PAGE_SIZE,
   type CatalogPageResult,
@@ -287,7 +288,9 @@ async function runCatalogQuery(
     return { items: [], total: 0 };
   }
 
-  return { items: (data as unknown as ProductCardData[]) ?? [], total: count ?? 0 };
+  // Combo variants need their perfumes' pools (one lookup, only if the page has combos).
+  const items = await withCardCombos((data as unknown as ProductCardData[]) ?? []);
+  return { items, total: count ?? 0 };
 }
 
 /**
@@ -307,9 +310,8 @@ export async function getCatalogCardsByIds(ids: string[]): Promise<ProductCardDa
     return [];
   }
 
-  const byId = new Map(
-    ((data as unknown as ProductCardData[]) ?? []).map((card) => [card.id, card])
-  );
+  const cards = await withCardCombos((data as unknown as ProductCardData[]) ?? []);
+  const byId = new Map(cards.map((card) => [card.id, card]));
   return ids.flatMap((id) => {
     const card = byId.get(id);
     return card ? [card] : [];

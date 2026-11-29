@@ -14,6 +14,7 @@ import { PRODUCTS_QUERY_KEY } from "@/hooks/useProducts";
 import { ADMIN_PRODUCTS_QUERY_KEY } from "@/features/admin/getProductsAdmin";
 import { parseWholesaleFields } from "@/lib/wholesale/variantFields";
 import type { ProductTypes } from "@/types/product";
+import { isDecantLike } from "@/lib/stock";
 
 interface ProductFormProps {
   /** Called after a successful create + cache invalidation. */
@@ -125,8 +126,9 @@ export default function ProductForm({ onSuccess }: ProductFormProps = {}) {
         price: Number(form.price),
         // Decant variants hold no manual stock — their inventory is the shared
         // ml pool (products.decant_stock_ml). The DB enforces this with
-        // chk_decant_zero_stock, so always send 0 for decants.
-        stock: form.product_type === "decant" ? 0 : Number(form.stock),
+        // chk_decant_zero_stock, so always send 0 for decants. Combos likewise
+        // pour from their perfumes' pools (chk_decant_combo_zero_stock).
+        stock: isDecantLike(form.product_type) ? 0 : Number(form.stock),
         size_ml: Number(form.size_ml),
         offer_price: form.is_on_offer ? Number(form.offer_price) : null,
         wholesale_price: wholesale.values.wholesale_price,
@@ -308,9 +310,9 @@ export default function ProductForm({ onSuccess }: ProductFormProps = {}) {
             </div>
             <div className="space-y-2">
               <label className="text-xs font-bold text-krov-rose uppercase">Stock</label>
-              {form.product_type === "decant" ? (
+              {isDecantLike(form.product_type) ? (
                 <div className="input-field-custom flex items-center text-xs text-krov-ash">
-                  Pool de decants
+                  {form.product_type === "decant_combo" ? "Pools de sus perfumes" : "Pool de decants"}
                 </div>
               ) : (
                 <input
@@ -344,8 +346,16 @@ export default function ProductForm({ onSuccess }: ProductFormProps = {}) {
             >
               <option value="full_size">Full Size</option>
               <option value="decant">Decant</option>
+              <option value="decant_combo">Combo de decants</option>
               <option value="set">Set</option>
             </select>
+
+            {form.product_type === "decant_combo" && (
+              <p className="max-w-xs text-[11px] leading-snug text-krov-ash">
+                El tamaño es el ml de <em>cada</em> perfume. Al crear el producto, elige sus perfumes
+                en Editar → «Perfumes del combo»; hasta entonces no se puede vender. Usa la marca de la tienda.
+              </p>
+            )}
 
             <label className="flex items-center gap-2 text-krov-bone cursor-pointer">
               <input

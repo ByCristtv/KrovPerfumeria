@@ -31,6 +31,7 @@ const TYPE_LABEL: Record<ProductTypes, string> = {
   full_size: "Botella",
   decant: "Decant",
   set: "Set",
+  decant_combo: "Combo de decants",
 };
 
 /**

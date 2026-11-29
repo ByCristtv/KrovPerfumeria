@@ -1,6 +1,23 @@
 import { Database } from "./database";
+import type { ComboComponentStock } from "@/lib/stock";
 
-export type ProductTypes = "full_size" | "decant" | "set"
+export type ProductTypes = "full_size" | "decant" | "set" | "decant_combo"
+
+/**
+ * One perfume a decant combo pours from, as the storefront shows it. Built from
+ * the `get_combo_components` RPC (lib/combos/components.ts), which also returns
+ * perfumes hidden from the catalog: a combo depends on their liquid only.
+ */
+export interface ComboItem {
+  productId: string;
+  name: string;
+  brand: string | null;
+  slug: string;
+  /** The perfume is visible in the catalog; only listed perfumes are linked. */
+  isListed: boolean;
+  /** The perfume's decant pool (ml) — what limits the combo. */
+  poolMl: number;
+}
 
 /**
  * A product's audience. `products.gender` is the ONLY place it is stored: the
@@ -78,6 +95,11 @@ export interface ProductVariant {
    * see `resolveAvailability` in lib/stock.ts.
    */
   supplier_available?: boolean | null;
+  /**
+   * `decant_combo` only: the pools of the perfumes it pours, attached by
+   * lib/combos/components.ts. Absent = not loaded = 0 units (fail-closed).
+   */
+  combo_components?: ComboComponentStock[];
 }
 
 export interface ProductDetailData {
@@ -93,6 +115,8 @@ export interface ProductDetailData {
   featured_variant_id: string | null;
   /** Shared decant ml pool — drives dynamic decant stock (see lib/stock.ts). */
   decant_stock_ml: number;
+  /** Decant combos only: the perfumes it pours, in display order. */
+  combo_items?: ComboItem[];
   brands: { name: string } | null;
   /** `slug` lets callers tell commercial categories from the legacy gender ones. */
   categories: { id: string; name: string; slug?: string }[];
@@ -119,6 +143,8 @@ export interface ProductCardVariant {
   sku?: string;
   /** `undefined`/`null` = not verified = NOT available; see `ProductVariant`. */
   supplier_available?: boolean | null;
+  /** `decant_combo` only; see `ProductVariant.combo_components`. */
+  combo_components?: ComboComponentStock[];
 }
 
 /**

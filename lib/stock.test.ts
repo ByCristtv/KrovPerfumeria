@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   availableUnits,
+  isDecantCombo,
+  isDecantLike,
   isInStock,
   resolveAvailability,
   type SupplierAwareVariant,
@@ -184,25 +186,98 @@ describe("resolveAvailability: decants never use supplier availability", () => {
   });
 });
 
+describe("decant combos: units = the perfume that runs out first", () => {
+  const combo = (
+    components: SupplierAwareVariant["combo_components"],
+    o: Partial<SupplierAwareVariant> = {}
+  ) => variant({ product_type: "decant_combo", size_ml: 5, stock: 0, combo_components: components, ...o });
+
+  it("is the minimum over perfumes of floor(pool / size)", () => {
+    // 100/5 = 20, 23/5 = 4, 12/5 = 2 -> 2
+    expect(availableUnits(combo([{ pool_ml: 100 }, { pool_ml: 23 }, { pool_ml: 12 }]), null)).toBe(2);
+  });
+
+  it("is 0 as soon as ONE perfume cannot fill a unit", () => {
+    expect(availableUnits(combo([{ pool_ml: 100 }, { pool_ml: 4 }]), null)).toBe(0);
+    expect(availableUnits(combo([{ pool_ml: 100 }, { pool_ml: 0 }]), null)).toBe(0);
+    expect(availableUnits(combo([{ pool_ml: 100 }, { pool_ml: null }]), null)).toBe(0);
+    expect(availableUnits(combo([{ pool_ml: 100 }, { pool_ml: undefined }]), null)).toBe(0);
+  });
+
+  it("fails closed when its perfumes were not loaded (never sells on unknown liquid)", () => {
+    expect(availableUnits(combo(undefined), 500)).toBe(0);
+    expect(availableUnits(combo(null), 500)).toBe(0);
+    expect(availableUnits(combo([]), 500)).toBe(0);
+  });
+
+  it("ignores the combo product's own pool and its own stock column", () => {
+    // The combo product's decant_stock_ml is meaningless (always 0 in practice);
+    // a stray value there must not make the combo sellable or change its units.
+    expect(availableUnits(combo([{ pool_ml: 10 }, { pool_ml: 10 }]), 1000)).toBe(2);
+    expect(availableUnits(combo([{ pool_ml: 0 }, { pool_ml: 10 }], { stock: 9 }), 1000)).toBe(0);
+  });
+
+  it("scales with the variant size: a 10 ml combo needs 10 ml of each", () => {
+    const pools = [{ pool_ml: 35 }, { pool_ml: 50 }];
+    expect(availableUnits(combo(pools, { size_ml: 5 }), null)).toBe(7);
+    expect(availableUnits(combo(pools, { size_ml: 10 }), null)).toBe(3);
+  });
+
+  it("reads per-perfume ml when present (extension point), else the variant size", () => {
+    const pools = [{ pool_ml: 30, ml_per_unit: 10 }, { pool_ml: 30 }];
+    // 30/10 = 3 for the first perfume, 30/5 = 6 for the second -> 3
+    expect(availableUnits(combo(pools), null)).toBe(3);
+    // A zero/negative amount is corrupt data, not "free liquid".
+    expect(availableUnits(combo([{ pool_ml: 30, ml_per_unit: 0 }, { pool_ml: 30 }]), null)).toBe(0);
+  });
+
+  it("accepts numeric strings the API may return for NUMERIC columns", () => {
+    const pools = [{ pool_ml: "25.5" as unknown as number }, { pool_ml: 30 }];
+    expect(availableUnits(combo(pools), null)).toBe(5);
+  });
+
+  it("is never made-to-order, whatever a bad row says", () => {
+    const soldOut = resolveAvailability(combo([{ pool_ml: 0 }, { pool_ml: 50 }], { supplier_available: true }), null);
+    expect(soldOut.status).toBe("sold_out");
+    expect(soldOut.canInquire).toBe(false);
+
+    const inStock = resolveAvailability(combo([{ pool_ml: 50 }, { pool_ml: 50 }]), null);
+    expect(inStock).toEqual({ status: "in_stock", units: 10, canAddToCart: true, canInquire: false });
+  });
+
+  it("isDecantLike / isDecantCombo classify the types", () => {
+    expect(isDecantLike("decant")).toBe(true);
+    expect(isDecantLike("decant_combo")).toBe(true);
+    expect(isDecantLike("full_size")).toBe(false);
+    expect(isDecantLike("set")).toBe(false);
+    expect(isDecantCombo("decant_combo")).toBe(true);
+    expect(isDecantCombo("decant")).toBe(false);
+  });
+});
+
 describe("resolveAvailability: invariants over every combination", () => {
-  const types = ["full_size", "set", "decant"] as const;
+  const types = ["full_size", "set", "decant", "decant_combo"] as const;
   const stocks = [-1, 0, 1, 7];
   const flags = [true, false, null, undefined] as const;
   const pools = [null, undefined, 0, 4, 5, 50];
+  // For combos the second argument is ignored; the components carry the liquid.
+  const componentSets = [undefined, [], [{ pool_ml: 50 }, { pool_ml: 4 }], [{ pool_ml: 50 }, { pool_ml: 12 }]];
 
   const cases = types.flatMap((product_type) =>
     stocks.flatMap((stock) =>
       flags.flatMap((supplier_available) =>
-        pools.map((pool) => ({
-          v: { product_type, size_ml: 5, stock, supplier_available } as SupplierAwareVariant,
-          pool,
-        }))
+        pools.flatMap((pool) =>
+          (product_type === "decant_combo" ? componentSets : [undefined]).map((combo_components) => ({
+            v: { product_type, size_ml: 5, stock, supplier_available, combo_components } as SupplierAwareVariant,
+            pool,
+          }))
+        )
       )
     )
   );
 
   it("covers a meaningful number of combinations", () => {
-    expect(cases.length).toBe(3 * 4 * 4 * 6);
+    expect(cases.length).toBe(3 * 4 * 4 * 6 + 4 * 4 * 6 * componentSets.length);
   });
 
   it("exactly one state; add-to-cart and inquiry are never both offered", () => {
@@ -228,6 +303,7 @@ describe("resolveAvailability: invariants over every combination", () => {
       const a = resolveAvailability(v, pool);
       if (a.status !== "made_to_order") continue;
       expect(v.product_type).not.toBe("decant");
+      expect(v.product_type).not.toBe("decant_combo");
       expect(v.supplier_available).toBe(true);
       expect(isInStock(v, pool)).toBe(false);
     }

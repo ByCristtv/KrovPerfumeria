@@ -21,10 +21,18 @@ export const useCartStore = create<CartStore>()(
         const existing = cart.find((i) => i.variant_id === newItem.variant_id);
 
         if (existing) {
+          // The incoming item carries the units the page just computed, so it
+          // replaces the line's cap: the stored one may be stale (a signed-in
+          // cart is rebuilt from the database on every sign-in event). Adding
+          // never lowers the quantity; checkout re-checks stock regardless.
           set({
             cart: cart.map((i) =>
               i.variant_id === newItem.variant_id
-                ? { ...i, quantity: Math.min(i.quantity + 1, i.stock) }
+                ? {
+                    ...i,
+                    stock: newItem.stock,
+                    quantity: Math.max(i.quantity, Math.min(i.quantity + 1, newItem.stock)),
+                  }
                 : i
             ),
           });

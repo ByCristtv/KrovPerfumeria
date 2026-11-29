@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import type { OrderNotificationData, OrderPaymentMethod } from "./types";
+import { comboPourLabel, comboPoursFor } from "@/lib/combos/orders";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -28,8 +29,11 @@ export async function loadOrderNotificationData(
        shipping_province, shipping_canton, shipping_district,
        shipping_address, shipping_reference,
        order_items (
-         product_name, brand_name, product_type, size_ml, sku,
+         variant_id, product_name, brand_name, product_type, size_ml, sku,
          quantity, unit_price, line_total
+       ),
+       order_combo_deductions (
+         combo_variant_id, source_name, source_brand, ml_per_unit, quantity
        )`
     )
     .eq("id", orderId)
@@ -77,6 +81,13 @@ export async function loadOrderNotificationData(
       quantity: item.quantity,
       unitPrice: Number(item.unit_price),
       lineTotal: Number(item.line_total),
+      ...(item.product_type === "decant_combo"
+        ? {
+            comboContents: comboPoursFor(data.order_combo_deductions, item.variant_id).map(
+              comboPourLabel
+            ),
+          }
+        : {}),
     })),
   };
 }

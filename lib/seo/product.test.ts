@@ -201,3 +201,31 @@ describe("productSchemaInput", () => {
     ]);
   });
 });
+
+describe("decant combos", () => {
+  const comboProduct = () =>
+    makeProduct({
+      name: "Combo Verano",
+      brands: { name: "KROV" },
+      concentration: "EDP",
+      product_variants: [
+        makeVariant({ id: "c5", product_type: "decant_combo", size_ml: 5, stock: 0, combo_components: [{ pool_ml: 20 }, { pool_ml: 9 }] }),
+        makeVariant({ id: "c10", product_type: "decant_combo", size_ml: 10, stock: 0, combo_components: [{ pool_ml: 20 }, { pool_ml: 9 }] }),
+      ],
+    });
+
+  it("is named as is: no store-brand prefix, no single concentration", () => {
+    expect(productDisplayName(comboProduct())).toBe("Combo Verano");
+    expect(productTitle(comboProduct())).toBe("Combo Verano");
+  });
+
+  it("labels the size as ml of each perfume", () => {
+    expect(variantLabel({ size_ml: 5, product_type: "decant_combo" })).toBe("5 ml c/u · Combo de decants");
+  });
+
+  it("availability follows the perfumes' pools (the 10 ml cannot be poured from 9 ml)", () => {
+    const schema = productSchemaInput(comboProduct());
+    expect(schema.variants.map((v) => v.inStock)).toEqual([true, false]);
+    expect(lowestAvailablePrice(comboProduct())).toBe(21_000);
+  });
+});

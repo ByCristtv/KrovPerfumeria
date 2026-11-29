@@ -1,6 +1,12 @@
 import { supabase } from "../lib/supabase/client";
 import { CartLineItem } from "@/types/product";
 import { DbCartQueryResponse } from "@/types/cart";
+import { availableUnits, isDecantCombo } from "@/lib/stock";
+import {
+  fetchComboItems,
+  withComboStock,
+  type ComboItemsByProduct,
+} from "@/lib/combos/components";
 
 export async function getAuthUserId(): Promise<string | null> {
   const { data: { user } } = await supabase.auth.getUser();
@@ -21,7 +27,9 @@ export async function fetchCartFromDB(userId: string): Promise<CartLineItem[]> {
       size_ml,
       product_type,
       product:products!product_variants_product_id_fkey (
+        id,
         name,
+        decant_stock_ml,
         product_images (url)
       )
     )
@@ -37,22 +45,55 @@ export async function fetchCartFromDB(userId: string): Promise<CartLineItem[]> {
 
   const dbItems = data as unknown as DbCartQueryResponse[];
 
-  return dbItems
-    .filter((item) => item.variant && item.variant.product)
-    .map((item) => {
-      const v = item.variant!;
-      const prod = v.product!;
-      return {
-        variant_id: v.id,
-        product_name: prod.name,
-        product_type: v.product_type,
-        size_ml: v.size_ml,
-        price: v.is_on_offer && v.offer_price !== null ? v.offer_price : v.price,
-        image_url: prod.product_images?.[0]?.url || "",
-        quantity: item.quantity,
-        stock: v.stock,
-      };
+  // Combos pour from their perfumes' pools: one lookup for every combo in the
+  // cart, and none when there is no combo.
+  const comboProductIds = dbItems.flatMap((item) =>
+    item.variant?.product && isDecantCombo(item.variant.product_type)
+      ? [item.variant.product.id]
+      : []
+  );
+  const comboItems = await fetchComboItems(comboProductIds);
+
+  return cartLinesFromDb(dbItems, comboItems);
+}
+
+/**
+ * Cart lines from the `cart_items` join. Rows whose variant or product is not
+ * visible are dropped.
+ *
+ * `stock` is the line's SELLABLE units (the cart's quantity cap), computed by
+ * the same rule as every product page (`availableUnits`), never the raw `stock`
+ * column: that column is always 0 for decants and combos, whose units come
+ * from decant pools. Copying it made "+" dead and re-adding the item zero the
+ * line for every signed-in customer.
+ */
+export function cartLinesFromDb(
+  rows: readonly DbCartQueryResponse[],
+  comboItems: ComboItemsByProduct
+): CartLineItem[] {
+  const lines: CartLineItem[] = [];
+  for (const item of rows) {
+    const v = item.variant;
+    const prod = v?.product;
+    if (!v || !prod) continue;
+
+    const stockable = withComboStock(
+      { product_type: v.product_type, size_ml: v.size_ml, stock: v.stock },
+      comboItems.get(prod.id)
+    );
+
+    lines.push({
+      variant_id: v.id,
+      product_name: prod.name,
+      product_type: v.product_type,
+      size_ml: v.size_ml,
+      price: v.is_on_offer && v.offer_price !== null ? v.offer_price : v.price,
+      image_url: prod.product_images?.[0]?.url || "",
+      quantity: item.quantity,
+      stock: availableUnits(stockable, prod.decant_stock_ml),
     });
+  }
+  return lines;
 }
 
 export async function syncCartToDB(userId: string, cart: CartLineItem[]) {

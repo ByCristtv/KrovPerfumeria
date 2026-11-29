@@ -31,8 +31,20 @@ function methodLabel(data: OrderNotificationData): string {
   }
 }
 
-function productTypeLabel(type: "full_size" | "decant" | "set"): string {
+/** Combo lines: what to pour, one perfume per line. Empty for everything else. */
+function comboContentsHtml(contents: string[] | undefined): string {
+  if (!contents || contents.length === 0) return "";
+  return (
+    `<div style="color:${brand.muted};font-size:12px;margin-top:4px;">Incluye: ` +
+    contents.map((c) => esc(c)).join(" · ") +
+    `</div>`
+  );
+}
+
+function productTypeLabel(type: "full_size" | "decant" | "set" | "decant_combo"): string {
   if (type === "decant") return "Decant";
+  // "5 ml" of a combo is 5 ml of EACH perfume it contains.
+  if (type === "decant_combo") return "Combo de decants (c/u)";
   if (type === "set") return "Set";
   return "Tamaño completo";
 }
@@ -197,7 +209,8 @@ function itemsPanel(data: OrderNotificationData): string {
         `<div style="color:${brand.muted};font-size:12px;margin-top:2px;">` +
         `${esc(productTypeLabel(item.productType))} · ${esc(item.sizeMl)} ml · ${esc(
           item.sku
-        )}<br>${esc(formatCRC(item.unitPrice))} c/u</div>`;
+        )}<br>${esc(formatCRC(item.unitPrice))} c/u</div>` +
+        comboContentsHtml(item.comboContents);
       return (
         `<tr>` +
         `<td style="padding:10px 0;border-bottom:1px solid ${brand.border};vertical-align:top;">${name}</td>` +
@@ -307,6 +320,9 @@ function buildText(
         item.productType
       )}, ${item.sizeMl} ml) x${item.quantity} = ${formatCRC(item.lineTotal)}`
     );
+    for (const perfume of item.comboContents ?? []) {
+      lines.push(`      · ${item.sizeMl} ml de ${perfume}`);
+    }
   }
   lines.push("");
   lines.push(`Subtotal: ${formatCRC(data.subtotal)}`);

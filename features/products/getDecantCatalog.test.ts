@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *   · dotted eq on an embedded OBJECT (product.x) → compared on it (`!inner`)
  *   · dotted eq on an embedded ARRAY (variants.x) → ignored (embed pruning only)
  *   · rpc("search_products")                     → name substring match
+ *   · rpc("get_combo_components")                → rows from tables.combo_components
  * Every call is recorded so the tests can also assert what was NOT queried.
  */
 const db = vi.hoisted(() => ({
@@ -61,8 +62,14 @@ vi.mock("@/lib/supabase/client", () => {
         db.calls.push({ table, method: "from", args: [] });
         return query(table);
       },
-      rpc: vi.fn(async (name: string, args: { p_query: string }) => {
+      rpc: vi.fn(async (name: string, args: { p_query: string; p_combo_product_ids: string[] }) => {
         db.calls.push({ table: "rpc", method: name, args: [args] });
+        if (name === "get_combo_components") {
+          const rows = (db.tables.combo_components ?? []).filter((r) =>
+            args.p_combo_product_ids.includes(r.combo_product_id as string)
+          );
+          return { data: rows, error: null };
+        }
         const hits = (db.tables.products ?? []).filter((p) =>
           String(p.name).toLowerCase().includes(args.p_query.toLowerCase())
         );
@@ -197,9 +204,49 @@ describe("getDecantCatalog", () => {
     const columns = db.calls.filter((c) => c.method === "eq" || c.method === "in").map((c) => c.args[0]);
     expect(columns).not.toContain("is_on_offer");
     expect(columns).not.toContain("featured_variant.is_wholesale_enabled");
-    // product_type is only ever pinned to "decant".
-    const typeFilters = db.calls.filter((c) => c.method === "eq" && c.args[0] === "product_type");
-    expect(typeFilters.every((c) => c.args[1] === "decant")).toBe(true);
+    // product_type is only ever restricted to the decant-like types.
+    const typeFilters = db.calls.filter((c) => c.args[0] === "product_type");
+    expect(typeFilters.length).toBeGreaterThan(0);
+    for (const c of typeFilters) {
+      const values = c.method === "in" ? (c.args[1] as string[]) : [c.args[1] as string];
+      expect(values.every((v) => v === "decant" || v === "decant_combo")).toBe(true);
+    }
+  });
+
+  it("makes no combo lookup when there are no combos", async () => {
+    await getDecantCatalog(1);
+    expect(db.calls.some((c) => c.method === "get_combo_components")).toBe(false);
+  });
+});
+
+describe("decant combos in /decants", () => {
+  function seedCombo(pools: { visible: number; hidden: number }) {
+    db.tables.products.push(product("combo", { pool: 0 }));
+    db.tables.product_variants.push(
+      { ...decant("combo", 5, 9000), product_type: "decant_combo" },
+      { ...decant("combo", 10, 1000), product_type: "decant_combo" }
+    );
+    // One perfume of the combo is HIDDEN from the catalog: it is not in
+    // `products` for visitors at all, only the RPC can see its pool.
+    db.tables.combo_components = [
+      { combo_product_id: "combo", source_product_id: "amber", position: 0, name: "amber", brand_name: null, slug: "amber", is_listed: true, decant_stock_ml: pools.visible },
+      { combo_product_id: "combo", source_product_id: "ghost", position: 1, name: "ghost", brand_name: null, slug: "ghost", is_listed: false, decant_stock_ml: pools.hidden },
+    ];
+  }
+
+  it("lists a combo by its perfumes' liquid, hidden perfume included, priced by its cheapest POURABLE size", async () => {
+    seedCombo({ visible: 50, hidden: 7 }); // 5 ml pours, 10 ml does not
+    const result = await getDecantCatalog(1, { orderBy: "price_asc" });
+    expect(result.products.map((p) => p.id)).toContain("combo");
+    // Cheapest POURABLE combo is the 5 ml at 9000 (the 1000 one cannot be poured).
+    expect(result.products.map((p) => p.id)).toEqual(["oud", "cedar", "amber", "combo"]);
+    const card = result.products.find((p) => p.id === "combo")!;
+    expect(card.variants?.every((v) => (v.combo_components?.length ?? 0) === 2)).toBe(true);
+  });
+
+  it("drops the combo when one perfume (even a hidden one) cannot fill a unit", async () => {
+    seedCombo({ visible: 50, hidden: 4 });
+    expect(await ids()).not.toContain("combo");
   });
 });
 

@@ -14,7 +14,10 @@ export interface DbCartQueryResponse {
     size_ml: number;
     product_type: string;
     product: {
+      id: string;
       name: string;
+      /** Shared decant pool in ml — the stock of this product's plain decants. */
+      decant_stock_ml: number | null;
       product_images: { url: string }[];
     } | null;
   } | null;

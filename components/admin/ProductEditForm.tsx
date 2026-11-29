@@ -16,11 +16,13 @@ import {
   type ProductEditSnapshot,
 } from "@/lib/admin/homepageOffers";
 import ProductImagesManager from "@/components/admin/ProductImagesManager";
+import ComboItemsManager from "@/components/admin/ComboItemsManager";
 import {
   parseWholesaleFields,
   wholesaleFieldToInput,
 } from "@/lib/wholesale/variantFields";
 import type { ProductTypes } from "@/types/product";
+import { isDecantLike } from "@/lib/stock";
 
 interface ProductEditFormProps {
   productId: string;
@@ -68,7 +70,7 @@ function heroSnapshot(form: ProductFormState): ProductEditSnapshot {
       price: Number(form.price),
       offer_price: form.is_on_offer ? Number(form.offer_price) : null,
       is_on_offer: form.is_on_offer,
-      stock: form.product_type === "decant" ? 0 : Number(form.stock),
+      stock: isDecantLike(form.product_type) ? 0 : Number(form.stock),
       is_active: form.is_active,
       product_type: form.product_type,
       size_ml: Number(form.size_ml),
@@ -199,8 +201,9 @@ export default function ProductEditForm({
         price: Number(form.price),
         // Decant variants hold no manual stock — their inventory is the shared
         // ml pool (products.decant_stock_ml). The DB enforces this with
-        // chk_decant_zero_stock, so always send 0 for decants.
-        stock: form.product_type === "decant" ? 0 : Number(form.stock),
+        // chk_decant_zero_stock, so always send 0 for decants. Combos likewise
+        // pour from their perfumes' pools (chk_decant_combo_zero_stock).
+        stock: isDecantLike(form.product_type) ? 0 : Number(form.stock),
         size_ml: Number(form.size_ml),
         offer_price: form.is_on_offer ? Number(form.offer_price) : null,
         wholesale_price: wholesale.values.wholesale_price,
@@ -426,9 +429,9 @@ export default function ProductEditForm({
               <label className="text-xs font-bold text-krov-rose uppercase">
                 Stock
               </label>
-              {form.product_type === "decant" ? (
+              {isDecantLike(form.product_type) ? (
                 <div className="input-field-custom flex items-center text-xs text-krov-ash">
-                  Pool de decants
+                  {form.product_type === "decant_combo" ? "Pools de sus perfumes" : "Pool de decants"}
                 </div>
               ) : (
                 <input
@@ -464,6 +467,7 @@ export default function ProductEditForm({
             >
               <option value="full_size">Full Size</option>
               <option value="decant">Decant</option>
+              <option value="decant_combo">Combo de decants</option>
               <option value="set">Set</option>
             </select>
 
@@ -543,6 +547,11 @@ export default function ProductEditForm({
             </div>
           </div>
         </div>
+
+        {/* Combo de decants: the product-level perfume list (saved on its own). */}
+        {form.product_type === "decant_combo" && (
+          <ComboItemsManager productId={productId} sizeMl={Number(form.size_ml)} />
+        )}
 
         {/* SECCIÓN 3: IMÁGENES DEL PRODUCTO (acciones independientes) */}
         <ProductImagesManager productId={productId} />

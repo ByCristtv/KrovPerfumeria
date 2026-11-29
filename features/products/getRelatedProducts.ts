@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase/client";
+import { withCardCombos } from "@/lib/combos/components";
 import { relatedGenders } from "@/lib/catalogCategoryFilter";
 import type { ProductCardData, ProductGender } from "@/types/product";
 
@@ -100,7 +101,8 @@ export async function getRelatedProducts(
     );
   }
 
-  return picked;
+  // Attach combo stock once, for the picked cards only.
+  return withCardCombos(picked);
 }
 
 /**

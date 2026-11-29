@@ -116,7 +116,7 @@ export default function OrderSummary({
               <div className="min-w-0">
                 <p className="text-krov-bone truncate">{item.product_name}</p>
                 <p className="text-xs text-krov-dust">
-                  {item.size_ml} ml · cant. {item.quantity}
+                  {item.size_ml} ml{item.product_type === "decant_combo" ? " c/u" : ""} · cant. {item.quantity}
                   {line?.wasWholesale && (
                     <span className="ml-2 border border-krov-blood/40 bg-krov-blood/10 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.14em] text-krov-rose">
                       Mayorista

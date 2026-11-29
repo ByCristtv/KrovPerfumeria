@@ -8,7 +8,7 @@ import {
   setProductTrendingAction,
   setSupplierAvailabilityAction,
 } from "@/app/admin/products/actions";
-import { resolveAvailability, type AvailabilityStatus } from "@/lib/stock";
+import { isDecantLike, resolveAvailability, type AvailabilityStatus } from "@/lib/stock";
 import { classifyVariantWrite } from "@/lib/admin/homepageOffers";
 import { notifyHomepageOffers } from "@/features/admin/notifyHomepageOffers";
 import type { AdminVariantRow } from "@/types/product";
@@ -116,11 +116,11 @@ function SupplierCell({
 }) {
   const [pending, setPending] = useState(false);
 
-  if (row.product_type === "decant") {
+  if (isDecantLike(row.product_type)) {
     return (
       <span
         className="text-krov-ash"
-        title="Los decants se venden del pool de ml propio; no usan disponibilidad del proveedor."
+        title="Los decants y los combos se venden de pools de ml propios; no usan disponibilidad del proveedor."
       >
         No aplica
       </span>
@@ -426,7 +426,8 @@ export default function ProductListAdmin({ rows, onEdit, onChanged }: ProductLis
                   {{
                     decant: "Decant",
                     set: "Set",
-                    full_size: "Full size"
+                    full_size: "Full size",
+                    decant_combo: "Combo de decants"
                   }[v.product_type] || "Desconocido"}
                 </td>
                 <td className="px-4 py-3 text-krov-ash">{v.size_ml} ml</td>
@@ -452,7 +453,7 @@ export default function ProductListAdmin({ rows, onEdit, onChanged }: ProductLis
                 <td className="px-4 py-3">
                   <span
                     className={
-                      v.product_type === "decant"
+                      isDecantLike(v.product_type)
                         ? "text-krov-rose"
                         : v.stock <= 0
                         ? "text-red-400"
@@ -461,7 +462,7 @@ export default function ProductListAdmin({ rows, onEdit, onChanged }: ProductLis
                         : "text-krov-bone"
                     }
                   >
-                    {v.product_type === "decant" ? "X" : v.stock}
+                    {isDecantLike(v.product_type) ? "X" : v.stock}
                   </span>
                 </td>
                 <td className="px-4 py-3 align-top text-xs">

@@ -78,7 +78,12 @@ function Table({ rows }: { rows: BestSellerRow[] }) {
                   {row.brand_name} — {row.product_name}
                 </div>
                 <div className="text-xs text-krov-ash">
-                  {row.product_type === "decant" ? "Decant" : "Full size"} ·{" "}
+                  {row.product_type === "decant"
+                    ? "Decant"
+                    : row.product_type === "decant_combo"
+                      ? "Combo de decants"
+                      : "Full size"}{" "}
+                  ·{" "}
                   {row.size_ml} ml ·{" "}
                   <span className="font-mono">{row.sku}</span>
                 </div>
