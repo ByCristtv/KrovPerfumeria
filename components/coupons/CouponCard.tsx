@@ -6,6 +6,7 @@ import {
   describeBenefit,
   describeConditions,
   effectiveStatus,
+  isSpendable,
 } from "@/lib/coupons/discount";
 import { getTierByLevel, type RankLadder } from "@/lib/rank";
 import { useRankLadder } from "@/components/rank/RankLadderProvider";
@@ -30,9 +31,6 @@ export function levelName(level: number, ladder: RankLadder | null): string {
 
 interface CouponCardProps {
   coupon: UserCoupon;
-  /** Shown on an `unlocked` coupon; omit to hide the claim action. */
-  onClaim?: (coupon: UserCoupon) => void;
-  claiming?: boolean;
   /** Override "now" — only tests need it. */
   now?: Date;
 }
@@ -43,15 +41,15 @@ interface CouponCardProps {
  * Presentation only: the benefit and conditions are derived from the coupon's own
  * terms (`describeBenefit` / `describeConditions`), so the card can never state a
  * percentage or a minimum the database does not enforce.
+ *
+ * There is no claim step: a coupon the database issued is already the
+ * customer's, so every spendable one reads "Disponible" whatever its stored
+ * status ('claimed', or a pre-20261129000100 'unlocked' row).
  */
-export default function CouponCard({
-  coupon,
-  onClaim,
-  claiming = false,
-  now,
-}: CouponCardProps) {
+export default function CouponCard({ coupon, now }: CouponCardProps) {
   const ladder = useRankLadder();
   const status = effectiveStatus(coupon, now);
+  const available = isSpendable(coupon, now);
   const spent = status === "used";
   const expired = status === "expired";
   const dimmed = spent || expired;
@@ -106,7 +104,7 @@ export default function CouponCard({
               {describeBenefit(terms)} · Nivel {levelName(terms.levelRequired, ladder)}
             </p>
           </div>
-          <StatusPill status={status} onHold={onHold} />
+          <StatusPill status={status} available={available} onHold={onHold} />
         </div>
 
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/55">
@@ -131,18 +129,7 @@ export default function CouponCard({
                   : "Sin fecha de vencimiento"}
           </p>
 
-          {status === "unlocked" && onClaim && (
-            <button
-              type="button"
-              onClick={() => onClaim(coupon)}
-              disabled={claiming}
-              className="min-h-10 border border-krov-blood/50 px-5 text-[10px] uppercase tracking-[0.2em] text-krov-rose transition-colors duration-300 hover:bg-krov-blood hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {claiming ? "Reclamando…" : "Reclamar"}
-            </button>
-          )}
-
-          {status === "claimed" && (
+          {available && (
             <Link
               href="/products"
               className="min-h-10 inline-flex items-center border border-white/15 px-5 text-[10px] uppercase tracking-[0.2em] text-white/70 transition-colors duration-300 hover:border-krov-blood/60 hover:text-krov-rose"
@@ -158,28 +145,24 @@ export default function CouponCard({
 
 function StatusPill({
   status,
+  available,
   onHold,
 }: {
   status: ReturnType<typeof effectiveStatus>;
+  available: boolean;
   onHold: boolean;
 }) {
-  const label =
-    status === "unlocked"
-      ? "Nuevo"
-      : status === "claimed"
-        ? "Reclamado"
-        : status === "used"
-          ? onHold
-            ? "En uso"
-            : "Usado"
-          : "Vencido";
+  const label = available
+    ? "Disponible"
+    : status === "used"
+      ? onHold
+        ? "En uso"
+        : "Usado"
+      : "Vencido";
 
-  const tone =
-    status === "unlocked"
-      ? "border-krov-blood/60 bg-krov-blood/15 text-krov-rose"
-      : status === "claimed"
-        ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
-        : "border-white/15 text-white/45";
+  const tone = available
+    ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+    : "border-white/15 text-white/45";
 
   return (
     <span

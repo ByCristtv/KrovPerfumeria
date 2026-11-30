@@ -6,7 +6,16 @@
  * the loosely-typed rows.
  */
 
-/** Stored lifecycle state of a customer's coupon. */
+/**
+ * Stored lifecycle state of a customer's coupon.
+ *
+ *   claimed  — issued and AVAILABLE (the only state new coupons are stored in
+ *              since migration 20261129000100; the name predates that)
+ *   unlocked — legacy spelling of the same thing, from before automatic
+ *              assignment; treated exactly like 'claimed' everywhere
+ *   used     — spent (or on hold for an unpaid order)
+ *   expired  — past its deadline
+ */
 export type CouponStatus = "unlocked" | "claimed" | "used" | "expired";
 
 export type DiscountType = "percentage" | "fixed";

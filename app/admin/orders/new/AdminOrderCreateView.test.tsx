@@ -186,6 +186,30 @@ describe("AdminOrderCreateView — coupons belong to the selected customer", () 
     COUPONS[ANA.user_id] = [ANA_COUPON];
   });
 
+  it("applies a coupon the customer never claimed (legacy 'unlocked') with no extra step", async () => {
+    const legacy = userCoupon("33333333-cccc-4ccc-8ccc-333333333333", "Cupón Legado", { code: "LEG-5" }, "unlocked");
+    COUPONS[ANA.user_id] = [legacy];
+    createMock.mockResolvedValue({ ok: false, message: "x" });
+    const user = userEvent.setup();
+    render(<AdminOrderCreateView />);
+
+    await pickCustomer(user, ANA);
+    await user.type(screen.getByPlaceholderText("Nombre del cliente"), "{selectall}Ana Solano");
+    await user.clear(screen.getByPlaceholderText("8888-8888"));
+    await user.type(screen.getByPlaceholderText("8888-8888"), "88881234");
+    await chooseAddress(user, "Guápiles");
+    await user.type(screen.getByPlaceholderText(/200m sur de la iglesia/), "Casa verde frente al parque");
+    await addProduct(user);
+    await user.click(screen.getByRole("radio", { name: /Cupón Legado/ }));
+    await user.click(screen.getByRole("button", { name: "Crear pedido" }));
+
+    await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+    expect((createMock.mock.calls[0][0] as AdminOrderInput).user_coupon_id).toBe(legacy.id);
+    // Nothing tried to "claim" it first.
+    expect(rpcMock).not.toHaveBeenCalledWith("claim_user_coupon", expect.anything());
+    COUPONS[ANA.user_id] = [ANA_COUPON];
+  });
+
   it("sends the coupon id (and no manual discount) on submit", async () => {
     createMock.mockResolvedValue({ ok: false, message: "x" });
     const user = userEvent.setup();

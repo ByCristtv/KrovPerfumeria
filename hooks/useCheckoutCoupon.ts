@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Swal from "sweetalert2";
 import { useAuthUser } from "@/hooks/useAuthUser";
-import { useClaimCoupon, useUserCoupons } from "@/hooks/useUserCoupons";
+import { useUserCoupons } from "@/hooks/useUserCoupons";
 import { useWholesaleStatus } from "@/hooks/useWholesaleStatus";
 import {
   describeRejection,
@@ -37,8 +37,6 @@ export interface CheckoutCouponState {
   selected: CheckoutCouponOption | null;
   /** PREVIEW of what the order will be reduced by; the database recomputes it. 0 when nothing is applied. */
   discount: number;
-  /** A background claim is in flight for the picked coupon. */
-  isClaiming: boolean;
   select: (userCouponId: string) => void;
   clear: () => void;
 }
@@ -53,10 +51,8 @@ interface UseCheckoutCouponArgs {
 /**
  * The checkout's selected coupon, and everything needed to keep it honest.
  *
- *  - Picking an `unlocked` coupon claims it in the background — the customer
- *    never has to detour to their profile first. (The claim is a courtesy:
- *    the server accepts `unlocked` too, so a slow or failed claim cannot block
- *    the purchase; a failed one just drops the coupon with an explanation.)
+ *  - Every listed coupon is already the customer's: the database issues it
+ *    available when the level is reached, so picking one is all it takes.
  *
  *  - If the cart changes so the coupon no longer fits — the subtotal falls under
  *    its minimum, or it expired while the page sat open — it is REMOVED and a
@@ -77,7 +73,6 @@ export function useCheckoutCoupon({
   const { user, isLoading: authLoading } = useAuthUser();
   const { isApproved: isWholesale } = useWholesaleStatus();
   const couponsQuery = useUserCoupons();
-  const claim = useClaimCoupon();
 
   const [selectedId, setSelectedId] = useState<string | null>(readStoredId);
   useEffect(() => writeStoredId(selectedId), [selectedId]);
@@ -160,20 +155,8 @@ export function useCheckoutCoupon({
       if (!option || !option.evaluation.ok) return;
 
       setSelectedId(userCouponId);
-
-      // Background claim. Fire-and-forget on purpose: the customer is mid-form.
-      if (option.coupon.status === "unlocked") {
-        claim.mutate(userCouponId, {
-          onError: (error) => {
-            setSelectedId((current) =>
-              current === userCouponId ? null : current
-            );
-            notifyRemoved(error.message);
-          },
-        });
-      }
     },
-    [options, claim]
+    [options]
   );
 
   const clear = useCallback(() => setSelectedId(null), []);
@@ -196,7 +179,6 @@ export function useCheckoutCoupon({
     selectedId: selected ? selectedId : null,
     selected,
     discount: selected?.evaluation.ok ? selected.evaluation.discount : 0,
-    isClaiming: claim.isPending,
     select,
     clear,
   };

@@ -2,15 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { ArrowLeft } from "lucide-react";
-import Swal from "sweetalert2";
 import CouponCard from "@/components/coupons/CouponCard";
 import { Bone, LoadingAnnouncement, SkeletonRegion } from "@/components/ui/Skeleton";
 import { useAuthUser } from "@/hooks/useAuthUser";
-import { ClaimCouponError, useClaimCoupon, useUserCoupons } from "@/hooks/useUserCoupons";
+import { useUserCoupons } from "@/hooks/useUserCoupons";
 import { groupCoupons } from "@/lib/coupons/discount";
-import type { CouponGroup, UserCoupon } from "@/lib/coupons/types";
+import type { CouponGroup } from "@/lib/coupons/types";
 
 const SERIF = "var(--font-krov-display), 'Cormorant Garamond', Georgia, serif";
 
@@ -26,7 +25,8 @@ const SECTIONS: Array<{
   {
     group: "available",
     title: "Disponibles",
-    description: "Listos para usar en tu próxima compra. Un cupón por pedido.",
+    description:
+      "Ya están en tu cuenta, listos para tu próxima compra. Un cupón por pedido.",
   },
   {
     group: "used",
@@ -51,8 +51,6 @@ export default function CouponsView() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuthUser();
   const couponsQuery = useUserCoupons();
-  const claim = useClaimCoupon();
-  const [claimingId, setClaimingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) router.replace("/login");
@@ -64,32 +62,6 @@ export default function CouponsView() {
   );
   const total = couponsQuery.data?.length ?? 0;
   const loading = authLoading || !user || couponsQuery.isPending;
-
-  const handleClaim = (coupon: UserCoupon) => {
-    setClaimingId(coupon.id);
-    claim.mutate(coupon.id, {
-      onSuccess: () => {
-        void Swal.fire({
-          toast: true,
-          position: "top-end",
-          icon: "success",
-          title: "Cupón reclamado",
-          showConfirmButton: false,
-          timer: 2000,
-          timerProgressBar: true,
-        });
-      },
-      onError: (error: ClaimCouponError) => {
-        void Swal.fire({
-          icon: "error",
-          title: "No se pudo reclamar",
-          text: error.message,
-          confirmButtonColor: "#ff4d74",
-        });
-      },
-      onSettled: () => setClaimingId(null),
-    });
-  };
 
   return (
     <section className={PAGE_CLS}>
@@ -142,8 +114,8 @@ export default function CouponsView() {
         ) : total === 0 ? (
           <StatePanel title="Todavía no tienes cupones">
             <p>
-              Sube de nivel comprando: cada nivel desbloquea un cupón de
-              descuento de un solo uso.
+              Sube de nivel comprando: al alcanzar cada nivel, sus cupones de
+              descuento se agregan solos a tu cuenta.
             </p>
             <Link
               href="/ranking"
@@ -182,12 +154,7 @@ export default function CouponsView() {
                   ) : (
                     <ul className="krov-enter-stagger space-y-4">
                       {items.map((coupon) => (
-                        <CouponCard
-                          key={coupon.id}
-                          coupon={coupon}
-                          onClaim={group === "available" ? handleClaim : undefined}
-                          claiming={claimingId === coupon.id}
-                        />
+                        <CouponCard key={coupon.id} coupon={coupon} />
                       ))}
                     </ul>
                   )}

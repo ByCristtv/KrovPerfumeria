@@ -21,15 +21,15 @@ interface CheckoutCouponSelectorProps {
  * customer who is ₡3.000 short should see that, not wonder where their coupon
  * went.
  *
- * Presentation over `useCheckoutCoupon`; all rules (claim-on-select, removal when
- * the subtotal drops) live in the hook.
+ * Presentation over `useCheckoutCoupon`; all rules (removal when the subtotal
+ * drops, wholesale exclusion) live in the hook.
  */
 export default function CheckoutCouponSelector({
   state,
   disabled = false,
 }: CheckoutCouponSelectorProps) {
   const groupId = useId();
-  const { availability, options, selectedId, discount, isClaiming } = state;
+  const { availability, options, selectedId, discount } = state;
 
   // Guests have no coupons; a block that can only say "no" is clutter.
   if (availability === "guest") return null;
@@ -88,7 +88,8 @@ export default function CheckoutCouponSelector({
 
       {availability === "ready" && options.length === 0 && (
         <p className="text-xs leading-relaxed text-krov-dust">
-          No tienes cupones disponibles. Sube de nivel para desbloquearlos.{" "}
+          No tienes cupones disponibles. Se agregan solos a tu cuenta al subir
+          de nivel.{" "}
           <Link
             href="/ranking"
             className="text-krov-rose underline underline-offset-4 hover:text-krov-blush"
@@ -102,7 +103,7 @@ export default function CheckoutCouponSelector({
         <fieldset disabled={disabled} className="space-y-2">
           <legend className="sr-only">Elige un cupón para este pedido</legend>
 
-          {options.map(({ coupon, evaluation, heldByThisCheckout }) => {
+          {options.map(({ coupon, evaluation }) => {
             const eligible = evaluation.ok;
             const checked = selectedId === coupon.id;
             const inputId = `${groupId}-${coupon.id}`;
@@ -137,11 +138,6 @@ export default function CheckoutCouponSelector({
                     <span className="text-xs text-krov-rose">
                       {describeBenefit(coupon.coupon)}
                     </span>
-                    {coupon.status === "unlocked" && !heldByThisCheckout && (
-                      <span className="border border-krov-blood/50 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.14em] text-krov-rose">
-                        Nuevo
-                      </span>
-                    )}
                   </span>
 
                   <span className="mt-0.5 block text-xs leading-relaxed text-krov-dust">
@@ -175,13 +171,9 @@ export default function CheckoutCouponSelector({
         </fieldset>
       )}
 
-      {/* Live region: screen readers hear the saving and the background claim. */}
+      {/* Live region: screen readers hear the saving. */}
       <p role="status" aria-live="polite" className="sr-only">
-        {isClaiming
-          ? "Reclamando tu cupón…"
-          : discount > 0
-            ? `Cupón aplicado. Ahorras ${formatPrice(discount)}.`
-            : ""}
+        {discount > 0 ? `Cupón aplicado. Ahorras ${formatPrice(discount)}.` : ""}
       </p>
     </section>
   );

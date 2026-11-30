@@ -371,8 +371,8 @@ function RoadmapHeader() {
         Ruta de recompensas
       </h2>
       <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-krov-ash">
-        Cada rango desbloquea un beneficio que puedes reclamar en tu siguiente
-        compra. La experiencia se gana con cada pedido recibido.
+        Al alcanzar cada rango, sus cupones se agregan solos a tu cuenta, listos
+        para tu siguiente compra. La experiencia se gana con cada pedido recibido.
       </p>
     </header>
   );

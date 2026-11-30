@@ -3,15 +3,15 @@ import { act, renderHook } from "@testing-library/react";
 import type { UserCoupon } from "@/lib/coupons/types";
 
 /**
- * The checkout's coupon behaviour: claim-on-select, and — the part the checkout
- * depends on — removing a coupon the moment the cart stops qualifying for it,
- * with an explanation.
+ * The checkout's coupon behaviour: picking any issued coupon (there is no claim
+ * step), and — the part the checkout depends on — removing a coupon the moment
+ * the cart stops qualifying for it, with an explanation.
  *
  * The three data hooks and the toast are mocked; this suite owns the decisions
  * made on top of them.
  */
 
-const { auth, wholesale, coupons, claim, swal } = vi.hoisted(() => ({
+const { auth, wholesale, coupons, swal } = vi.hoisted(() => ({
   auth: { value: { user: { id: "u1" } as { id: string } | null, isLoading: false } },
   wholesale: { value: { isApproved: false } },
   coupons: {
@@ -22,7 +22,6 @@ const { auth, wholesale, coupons, claim, swal } = vi.hoisted(() => ({
       isPending: false,
     },
   },
-  claim: { mutate: vi.fn(), isPending: false },
   swal: { fire: vi.fn() },
 }));
 
@@ -32,7 +31,6 @@ vi.mock("@/hooks/useWholesaleStatus", () => ({
 }));
 vi.mock("@/hooks/useUserCoupons", () => ({
   useUserCoupons: () => coupons.value,
-  useClaimCoupon: () => claim,
 }));
 vi.mock("sweetalert2", () => ({ default: swal }));
 
@@ -80,7 +78,6 @@ beforeEach(() => {
   window.sessionStorage.clear();
   auth.value = { user: { id: "u1" }, isLoading: false };
   wholesale.value = { isApproved: false };
-  claim.isPending = false;
   setCoupons([]);
 });
 
@@ -171,39 +168,21 @@ describe("selecting", () => {
     expect(result.current.discount).toBe(18_000);
   });
 
-  it("claims an UNLOCKED coupon in the background when it is picked", () => {
+  it("selects a legacy never-claimed ('unlocked') coupon directly, with no toast", () => {
     setCoupons([make("c1", "unlocked")]);
     const { result } = renderHook(() => useCheckoutCoupon({ subtotal: 100_000 }));
 
     act(() => result.current.select("c1"));
 
-    expect(claim.mutate).toHaveBeenCalledWith("c1", expect.any(Object));
-    // Selected immediately — the customer is not made to wait on the claim.
     expect(result.current.selectedId).toBe("c1");
+    expect(result.current.discount).toBe(18_000);
+    expect(swal.fire).not.toHaveBeenCalled();
   });
 
-  it("does not claim a coupon that is already claimed", () => {
+  it("exposes no claim state any more", () => {
     setCoupons([make("c1", "claimed")]);
     const { result } = renderHook(() => useCheckoutCoupon({ subtotal: 100_000 }));
-
-    act(() => result.current.select("c1"));
-
-    expect(claim.mutate).not.toHaveBeenCalled();
-  });
-
-  it("drops the coupon and says why if the background claim fails", () => {
-    setCoupons([make("c1", "unlocked")]);
-    claim.mutate.mockImplementation((_id, opts) =>
-      opts.onError(new Error("Este cupón venció."))
-    );
-    const { result } = renderHook(() => useCheckoutCoupon({ subtotal: 100_000 }));
-
-    act(() => result.current.select("c1"));
-
-    expect(result.current.selectedId).toBeNull();
-    expect(swal.fire).toHaveBeenCalledWith(
-      expect.objectContaining({ toast: true, text: "Este cupón venció." })
-    );
+    expect(result.current).not.toHaveProperty("isClaiming");
   });
 
   it("refuses to select a coupon the cart does not qualify for", () => {

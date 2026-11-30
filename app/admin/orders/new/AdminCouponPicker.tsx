@@ -13,7 +13,7 @@ export type AdminCouponPickerStatus = "no-customer" | "loading" | "error" | "rea
 
 interface AdminCouponPickerProps {
   status: AdminCouponPickerStatus;
-  /** The linked customer's SPENDABLE coupons (unlocked/claimed, not expired). */
+  /** The linked customer's SPENDABLE coupons (issued, not used, not expired). */
   coupons: UserCoupon[];
   /** Goods subtotal of the order being built — what a coupon is priced on. */
   subtotal: number;
@@ -31,6 +31,10 @@ interface AdminCouponPickerProps {
  * express a violation of. Coupons the current cart does not qualify for stay
  * visible but disabled, with the reason — "₡3.000 short" is something the admin
  * can tell the customer; a coupon that silently vanished is not.
+ *
+ * Every coupon listed is usable as is: the database issues level coupons
+ * already available (migration 20261129000100), so the customer never has to
+ * visit the website before the admin can apply one.
  *
  * The amounts shown are a PREVIEW (lib/coupons/discount.ts mirrors the SQL);
  * the database recomputes and spends the coupon when the order is created.
@@ -124,9 +128,6 @@ export default function AdminCouponPicker({
                 <span className="text-sm font-medium text-krov-bone">{coupon.coupon.name}</span>
                 <span className="font-mono text-[11px] text-krov-ash">{coupon.coupon.code}</span>
                 <span className="text-xs text-krov-rose">{describeBenefit(coupon.coupon)}</span>
-                <span className="border border-krov-smoke px-1.5 py-0.5 text-[9px] uppercase tracking-[0.14em] text-krov-ash">
-                  {coupon.status === "unlocked" ? "Sin reclamar" : "Reclamado"}
-                </span>
               </span>
               <span className="mt-1 block text-[11px] leading-relaxed text-krov-ash">
                 {[...describeConditions(coupon.coupon), expiryLabel(coupon.expiresAt)].join(" · ")}

@@ -49,7 +49,6 @@ function state(overrides: Partial<CheckoutCouponState> = {}): CheckoutCouponStat
     selectedId: null,
     selected: null,
     discount: 0,
-    isClaiming: false,
     select: vi.fn(),
     clear: vi.fn(),
     ...overrides,
@@ -156,14 +155,20 @@ describe("CheckoutCouponSelector", () => {
     expect(clear).toHaveBeenCalled();
   });
 
-  it("tags a not-yet-claimed coupon as new, because choosing it claims it", () => {
+  it("offers a legacy never-claimed coupon like any other — no claim or 'new' tag", async () => {
+    const select = vi.fn();
     const c = coupon("a", "Cupón Maestro", 18, "unlocked");
+    const user = userEvent.setup();
     render(
-      <CheckoutCouponSelector state={state({ options: [option(c, 100_000)] })} />
+      <CheckoutCouponSelector state={state({ options: [option(c, 100_000)], select })} />
     );
 
-    const label = screen.getByRole("radio", { name: /cupón maestro/i }).closest("label")!;
-    expect(within(label).getByText("Nuevo")).toBeInTheDocument();
+    const radio = screen.getByRole("radio", { name: /cupón maestro/i });
+    const label = radio.closest("label")!;
+    expect(within(label).queryByText("Nuevo")).not.toBeInTheDocument();
+    expect(screen.queryByText(/reclam/i)).not.toBeInTheDocument();
+    await user.click(radio);
+    expect(select).toHaveBeenCalledWith("a");
   });
 
   it("locks the choice while the order is being submitted", () => {

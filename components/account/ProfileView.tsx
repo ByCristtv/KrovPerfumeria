@@ -261,7 +261,7 @@ function CouponsLinkCard() {
           )}
         </span>
         <span className="mt-0.5 block text-xs leading-relaxed text-white/45">
-          Descuentos que desbloqueas al subir de nivel
+          Se agregan solos a tu cuenta al subir de nivel
         </span>
       </span>
       <ChevronRight

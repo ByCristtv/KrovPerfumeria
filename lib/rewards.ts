@@ -51,7 +51,7 @@ export function describeReward(reward: RewardDefinition): string {
 
 /** Copy for a rank with no reward. */
 export const NO_REWARD_DESCRIPTION =
-  "Este es el punto de partida: todavía no hay recompensa para reclamar.";
+  "Este es el punto de partida: este rango todavía no trae recompensa.";
 
 /** "a", "a y b", "a, b y c". */
 function joinSpanish(items: readonly string[]): string {

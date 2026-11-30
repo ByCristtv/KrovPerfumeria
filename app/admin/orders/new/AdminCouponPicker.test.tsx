@@ -52,11 +52,24 @@ describe("AdminCouponPicker", () => {
     expect(screen.getByText("8% de descuento")).toBeInTheDocument();
     expect(screen.getByText(/Compra mínima/)).toBeInTheDocument();
     expect(screen.getByText(/Vence el/)).toBeInTheDocument();
-    expect(screen.getByText("Sin reclamar")).toBeInTheDocument();
-    expect(screen.getByText("Reclamado")).toBeInTheDocument();
     // 8% of 40.000 = 3.200; fixed 5.000.
     expect(screen.getByText(/Descuento en este pedido: ₡\s?3[.,\s]?200/)).toBeInTheDocument();
     expect(screen.getByText(/Descuento en este pedido: ₡\s?5[.,\s]?000/)).toBeInTheDocument();
+  });
+
+  it("treats an auto-assigned coupon and a legacy never-claimed one the same: both selectable, no claim wording", async () => {
+    const { onSelect, user } = setup({
+      coupons: [
+        adminCoupon("auto", "Cupón Automático", {}, "claimed"),
+        adminCoupon("legacy", "Cupón Antiguo", {}, "unlocked"),
+      ],
+    });
+
+    expect(screen.queryByText(/reclam/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Cupón Automático/ })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /Cupón Antiguo/ })).toBeEnabled();
+    await user.click(screen.getByRole("radio", { name: /Cupón Antiguo/ }));
+    expect(onSelect).toHaveBeenCalledWith("legacy");
   });
 
   it("disables a coupon the subtotal does not reach, with the shortfall", () => {
