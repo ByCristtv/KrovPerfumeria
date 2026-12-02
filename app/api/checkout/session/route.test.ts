@@ -32,6 +32,8 @@ const h = vi.hoisted(() => {
     rpcCalls: [] as Array<{ name: string; args: any }>,
     placeOrder: { data: null, error: null } as { data: any; error: any },
     adminCalls: [] as string[],
+    order: [] as string[],
+    refreshSuppliers: vi.fn(),
     cardCreatePayment: vi.fn(),
     sinpeCreatePayment: vi.fn(),
     notifyNewSinpeOrder: vi.fn<(orderId: string, deps?: unknown) => Promise<object>>(
@@ -43,9 +45,19 @@ const h = vi.hoisted(() => {
   };
 });
 
+// The supplier integration is server-only and talks to the portal; here it is
+// just "something that runs before place_order".
+vi.mock("@/lib/suppliers/server", () => ({
+  refreshSuppliersForCheckout: (items: unknown) => {
+    h.order.push("refresh");
+    return h.refreshSuppliers(items);
+  },
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc: async (name: string, args: unknown) => {
+      h.order.push(`rpc:${name}`);
       h.rpcCalls.push({ name, args });
       return name === "place_order" ? h.placeOrder : { data: null, error: null };
     },
@@ -141,6 +153,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.rpcCalls.length = 0;
   h.adminCalls.length = 0;
+  h.order.length = 0;
+  h.refreshSuppliers.mockResolvedValue([{ code: null, result: "not_needed" }]);
   h.placeOrder = placedOk;
   h.cardCreatePayment.mockResolvedValue({
     kind: "onvo_card",
@@ -156,6 +170,23 @@ beforeEach(() => {
 
 const placeOrderPayload = () =>
   h.rpcCalls.find((c) => c.name === "place_order")?.args?.p_payload;
+
+// ─────────────────────────────────────────────────────────────────────────────
+describe("supplier freshness before a new order", () => {
+  it("asks for a supplier refresh with the cart's lines BEFORE place_order", async () => {
+    const res = await post(payload({ items: [{ variant_id: VARIANT, quantity: 2 }] }));
+    expect(res.status).toBe(200);
+    expect(h.refreshSuppliers).toHaveBeenCalledWith([{ variant_id: VARIANT, quantity: 2 }]);
+    expect(h.order.indexOf("refresh")).toBeLessThan(h.order.indexOf("rpc:place_order"));
+  });
+
+  it("a failing refresh never fails the checkout", async () => {
+    h.refreshSuppliers.mockRejectedValue(new Error("portal down"));
+    const res = await post(payload());
+    expect(res.status).toBe(200);
+    expect(placeOrderPayload()).toBeDefined();
+  });
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe("a line KROV cannot ship is refused, and nothing downstream runs", () => {

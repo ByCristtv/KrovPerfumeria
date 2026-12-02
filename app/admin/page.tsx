@@ -11,6 +11,7 @@ import {
   Users,
   Link2,
   Ticket,
+  Truck,
   type LucideIcon,
 } from "lucide-react";
 import AdminContainer from "@/components/admin/ui/AdminContainer";
@@ -95,6 +96,13 @@ const SECTIONS: AdminSection[] = [
     description:
       "Configura las recompensas asociadas a cada rango de cliente. Define beneficios por nivel de fidelidad.",
     Icon: Gift,
+  },
+  {
+    href: "/admin/proveedores",
+    title: "Proveedores",
+    description:
+      "Sincronización del inventario de Eclipse, enlaces con productos KROV, reservas con stock del proveedor y su interruptor de emergencia.",
+    Icon: Truck,
   },
   {
     href: "/admin/giveaways",

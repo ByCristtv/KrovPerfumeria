@@ -56,9 +56,26 @@ interface OrderData {
   order_combo_deductions: ComboDeductionRow[] | null;
 }
 
+/** One supplier-backed reservation of an order line (supplier_allocations). */
+export interface SupplierAllocationSummary {
+  order_item_id: string;
+  quantity: number;
+  status: string;
+}
+
 interface Props {
   order: OrderData;
+  /** Empty when the order has no supplier-backed units (or the migration is pending). */
+  supplierAllocations?: SupplierAllocationSummary[];
 }
+
+const SUPPLIER_STATUS_TEXT: Record<string, string> = {
+  reserved: "reservadas al proveedor (pago pendiente)",
+  confirmed: "por pedir al proveedor",
+  fulfilled: "ya pedidas al proveedor",
+  released: "liberadas",
+  cancelled: "pedidas al proveedor y luego canceladas: revisar",
+};
 
 /**
  * What to pour for a combo line, from the order's own snapshot (never the
@@ -106,7 +123,8 @@ function ComboPourList({
  * Each action uses useTransition for loading state. All call the server
  * actions in ../actions.ts which handle RPC translation and revalidation.
  */
-export default function AdminOrderDetail({ order }: Props) {
+export default function AdminOrderDetail({ order, supplierAllocations = [] }: Props) {
+  const supplierByItem = new Map(supplierAllocations.map((a) => [a.order_item_id, a]));
   const [isPending, startTransition] = useTransition();
   const [pageMounted, setPageMounted] = useState(false);
 
@@ -291,6 +309,15 @@ export default function AdminOrderDetail({ order }: Props) {
                         <span className="font-mono">{item.sku}</span> ·{" "}
                         {formatPrice(item.unit_price)} c/u
                       </p>
+                      {supplierByItem.get(item.id) && (
+                        <p className="mt-1 text-xs text-krov-blush">
+                          {supplierByItem.get(item.id)!.quantity} de {item.quantity}{" "}
+                          {SUPPLIER_STATUS_TEXT[supplierByItem.get(item.id)!.status] ?? supplierByItem.get(item.id)!.status} ·{" "}
+                          <a href="/admin/proveedores?tab=reservas" className="underline underline-offset-2">
+                            ver reservas
+                          </a>
+                        </p>
+                      )}
                       {item.product_type === "decant_combo" && (
                         <ComboPourList
                           pours={comboPoursFor(order.order_combo_deductions, item.variant_id)}

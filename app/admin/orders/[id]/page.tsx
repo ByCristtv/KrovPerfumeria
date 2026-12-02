@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import AdminOrderDetail from "./AdminOrderDetail";
+import AdminOrderDetail, { type SupplierAllocationSummary } from "./AdminOrderDetail";
 
 export const metadata: Metadata = {
   title: "Pedido — Admin",
@@ -89,5 +89,22 @@ export default async function AdminOrderPage({ params }: AdminOrderPageProps) {
     notFound();
   }
 
-  return <AdminOrderDetail order={order} />;
+  // Supplier-backed units of this order (20261130000300). A separate, tolerant
+  // read: if the supplier migration is not applied the order page still works
+  // and simply shows no supplier information.
+  const { data: allocations } = await (supabase as unknown as {
+    from: (t: string) => {
+      select: (s: string) => { eq: (c: string, v: string) => Promise<{ data: unknown[] | null }> };
+    };
+  })
+    .from("supplier_allocations")
+    .select("order_item_id, quantity, status")
+    .eq("order_id", id);
+
+  return (
+    <AdminOrderDetail
+      order={order}
+      supplierAllocations={(allocations as SupplierAllocationSummary[] | null) ?? []}
+    />
+  );
 }

@@ -8,6 +8,7 @@ import {
 } from "@/lib/catalogCategoryFilter";
 import type { ProductCardData } from "@/types/product";
 import { withCardCombos } from "@/lib/combos/components";
+import { applyOffersToCards, fetchOffersForCards } from "@/lib/suppliers/storefront";
 import {
   PRODUCTS_PAGE_SIZE,
   type CatalogPageResult,
@@ -288,8 +289,11 @@ async function runCatalogQuery(
     return { items: [], total: 0 };
   }
 
-  // Combo variants need their perfumes' pools (one lookup, only if the page has combos).
-  const items = await withCardCombos((data as unknown as ProductCardData[]) ?? []);
+  // Combo variants need their perfumes' pools (one lookup, only if the page has
+  // combos); bottles need their sellable supplier units (one lookup). In parallel.
+  const raw = (data as unknown as ProductCardData[]) ?? [];
+  const [withCombos, offers] = await Promise.all([withCardCombos(raw), fetchOffersForCards(raw)]);
+  const items = applyOffersToCards(withCombos, offers);
   return { items, total: count ?? 0 };
 }
 

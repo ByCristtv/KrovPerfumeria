@@ -834,3 +834,29 @@ describe("decants view (/decants)", () => {
     expect(screen.queryByText(/₡/)).not.toBeInTheDocument();
   });
 });
+
+// ═════════════════════════════════════════════════════════════════════════════
+describe("SUPPLIER-BACKED: no own stock, supplier units sold through the cart", () => {
+  it("shows NO badge (not 'Encargar'), keeps the plain presentation line, and offers +", () => {
+    render(<ProductCard product={card([bottle({ stock: 0, supplier_units: 2, supplier_available: true })])} />);
+    expect(badgeRow()).toBeEmptyDOMElement();
+    expect(screen.queryByText(/Envío extendido/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Encargar")).not.toBeInTheDocument();
+    expect(screen.getByText("Botella · 100 ml")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: WHATSAPP })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: ADD })).toBeEnabled();
+  });
+
+  it("quick-adds with the supplier units as the cap, and records them as supplier units", () => {
+    render(<ProductCard product={card([bottle({ stock: 0, supplier_units: 2 })])} />);
+    fireEvent.click(screen.getByRole("button", { name: ADD }));
+    expect(h.addItem).toHaveBeenCalledWith(expect.objectContaining({ variant_id: "bottle", stock: 2, supplier_units: 2 }));
+  });
+
+  it("an in-stock bottle with supplier units shows no badge but a larger cap", () => {
+    render(<ProductCard product={card([bottle({ stock: 1, supplier_units: 2 })])} />);
+    expect(badgeRow()).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole("button", { name: ADD }));
+    expect(h.addItem).toHaveBeenCalledWith(expect.objectContaining({ stock: 3, supplier_units: 2 }));
+  });
+});

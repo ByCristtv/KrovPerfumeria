@@ -68,7 +68,9 @@ export default function StickyPurchaseBar({
 
   // Sold out: nothing to buy. Made to order with no link: nothing to do.
   const hasAction =
-    status === "in_stock" || (status === "made_to_order" && !!inquiryUrl);
+    status === "in_stock" ||
+    status === "supplier_backed" ||
+    (status === "made_to_order" && !!inquiryUrl);
 
   useEffect(() => {
     const target = watchRef?.current;

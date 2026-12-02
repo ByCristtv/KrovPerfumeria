@@ -8,6 +8,11 @@ import {
   notifyCustomerOrderConfirmation,
   notifyNewSinpeOrder,
 } from "@/lib/notifications/orderNotifier";
+import { refreshSuppliersForCheckout } from "@/lib/suppliers/server";
+
+// A new order whose cart relies on supplier units may first refresh the
+// supplier catalog (bounded at ~20 s, see lib/suppliers/checkoutRefresh.ts).
+export const maxDuration = 60;
 
 /**
  * POST /api/checkout/session
@@ -53,7 +58,11 @@ export async function POST(request: NextRequest) {
   try {
     const admin = createAdminClient();
     const result = await submitCheckout(
-      { supabase: await createClient(), admin },
+      {
+        supabase: await createClient(),
+        admin,
+        refreshSupplierStock: (items) => refreshSuppliersForCheckout(items),
+      },
       parsed.data
     );
 

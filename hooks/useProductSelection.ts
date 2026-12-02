@@ -3,8 +3,8 @@
 import { useMemo, useState, useCallback } from "react";
 import type { ProductDetailData, ProductVariant } from "@/types/product";
 import {
-  availableUnits,
   resolveAvailability,
+  sellableUnits,
   type Availability,
 } from "@/lib/stock";
 
@@ -20,7 +20,10 @@ export interface UseProductSelectionReturn {
   effectivePrice: number;
   hasOffer: boolean;
   outOfStock: boolean;
-  /** Sellable units of the selected variant (decant-aware). */
+  /**
+   * Units the cart may hold of the selected variant: own units (decant-aware)
+   * plus sellable supplier units. The stepper and cart cap; checkout re-decides.
+   */
   availableStock: number;
   /**
    * What the selected variant is to a customer (in stock / made to order / sold
@@ -58,8 +61,8 @@ export function useProductSelection(
     useState<ProductVariant>(initial);
   const [quantity, setQuantityState] = useState(1);
 
-  // Decant-aware sellable units for the selected variant.
-  const availableStock = availableUnits(
+  // Own units (decant-aware) + supplier units for the selected variant.
+  const availableStock = sellableUnits(
     selectedVariant,
     product.decant_stock_ml
   );

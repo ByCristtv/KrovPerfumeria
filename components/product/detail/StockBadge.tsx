@@ -22,6 +22,16 @@ interface StockBadgeProps {
  * on every surface.
  */
 export default function StockBadge({ availability }: StockBadgeProps) {
+  if (availability.status === "supplier_backed") {
+    // Bought like any other bottle (owner decision, 2026-12-01): no supplier
+    // label. "Disponible" rather than "En existencia", which would claim the
+    // bottle is on KROV's own shelf.
+    return (
+      <Badge tone="text-krov-ash" dot="bg-krov-blood krov-pulse">
+        Disponible
+      </Badge>
+    );
+  }
   if (availability.status === "made_to_order") {
     return (
       <Badge tone="text-krov-blush" dot="border border-krov-rose">

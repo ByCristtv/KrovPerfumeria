@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase/client";
 import { resolveAvailability } from "@/lib/stock";
 import { fetchComboItems, withComboStock } from "@/lib/combos/components";
+import { fetchSupplierOffers, supplierCandidateIds, withSupplierUnits } from "@/lib/suppliers/storefront";
 import { productPath } from "@/lib/seo/product";
 import type { FeaturedOffer, ProductTypes } from "@/types/product";
 
@@ -27,6 +28,8 @@ export interface OfferVariantRow {
   product_type: ProductTypes;
   /** `true` only when an admin verified the supplier has it; anything else = not verified. */
   supplier_available?: boolean | null;
+  /** Sellable supplier units, attached from get_supplier_offers (absent = 0). */
+  supplier_units?: number | null;
   product: {
     id: string;
     name: string;
@@ -82,7 +85,8 @@ function compareSaving(a: FeaturedOffer, b: FeaturedOffer): number {
 
 const AVAILABILITY_RANK: Record<FeaturedOffer["availability"], number> = {
   in_stock: 0,
-  made_to_order: 1,
+  supplier_backed: 1,
+  made_to_order: 2,
 };
 
 function compareText(a: string, b: string): number {
@@ -94,7 +98,8 @@ function compareText(a: string, b: string): number {
  * variant and to rank the slides, so neither depends on database row order:
  *
  *   1. biggest saving (exact ratio; see `compareSaving`);
- *   2. at an equal saving, one KROV can ship today before a "Por encargo" one;
+ *   2. at an equal saving, one KROV can ship today, then a supplier-backed one
+ *      (still the cart), then a "Por encargo" one;
  *   3. product name (es collation), then product id, then variant id — a
  *      stable, meaningless-but-fixed tie-break so the carousel never reshuffles
  *      between renders.
@@ -249,7 +254,11 @@ export async function getFeaturedOffers(): Promise<FeaturedOffer[]> {
       );
     }
 
-    return toFeaturedOffers(await withOfferCombos(rows));
+    const [withCombos, offers] = await Promise.all([
+      withOfferCombos(rows),
+      fetchSupplierOffers(supplierCandidateIds(rows)),
+    ]);
+    return toFeaturedOffers(withCombos.map((r) => withSupplierUnits(r, offers)));
   } catch (err) {
     console.error("getFeaturedOffers failed:", err instanceof Error ? err.message : err);
     return [];

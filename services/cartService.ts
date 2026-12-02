@@ -1,7 +1,12 @@
 import { supabase } from "../lib/supabase/client";
 import { CartLineItem } from "@/types/product";
 import { DbCartQueryResponse } from "@/types/cart";
-import { availableUnits, isDecantCombo } from "@/lib/stock";
+import { isDecantCombo, sellableUnits, supplierUnits } from "@/lib/stock";
+import {
+  fetchSupplierOffers,
+  supplierCandidateIds,
+  type SupplierOffersByVariant,
+} from "@/lib/suppliers/storefront";
 import {
   fetchComboItems,
   withComboStock,
@@ -52,9 +57,15 @@ export async function fetchCartFromDB(userId: string): Promise<CartLineItem[]> {
       ? [item.variant.product.id]
       : []
   );
-  const comboItems = await fetchComboItems(comboProductIds);
+  const bottles = dbItems.flatMap((item) =>
+    item.variant ? [{ id: item.variant.id, product_type: item.variant.product_type }] : []
+  );
+  const [comboItems, offers] = await Promise.all([
+    fetchComboItems(comboProductIds),
+    fetchSupplierOffers(supplierCandidateIds(bottles)),
+  ]);
 
-  return cartLinesFromDb(dbItems, comboItems);
+  return cartLinesFromDb(dbItems, comboItems, offers);
 }
 
 /**
@@ -65,11 +76,14 @@ export async function fetchCartFromDB(userId: string): Promise<CartLineItem[]> {
  * the same rule as every product page (`availableUnits`), never the raw `stock`
  * column: that column is always 0 for decants and combos, whose units come
  * from decant pools. Copying it made "+" dead and re-adding the item zero the
- * line for every signed-in customer.
+ * line for every signed-in customer. Sellable supplier units (database-computed,
+ * see lib/suppliers/storefront.ts) extend the cap of a bottle; checkout
+ * re-decides authoritatively in place_order.
  */
 export function cartLinesFromDb(
   rows: readonly DbCartQueryResponse[],
-  comboItems: ComboItemsByProduct
+  comboItems: ComboItemsByProduct,
+  offers: SupplierOffersByVariant = new Map()
 ): CartLineItem[] {
   const lines: CartLineItem[] = [];
   for (const item of rows) {
@@ -78,7 +92,12 @@ export function cartLinesFromDb(
     if (!v || !prod) continue;
 
     const stockable = withComboStock(
-      { product_type: v.product_type, size_ml: v.size_ml, stock: v.stock },
+      {
+        product_type: v.product_type,
+        size_ml: v.size_ml,
+        stock: v.stock,
+        supplier_units: offers.get(v.id)?.units ?? 0,
+      },
       comboItems.get(prod.id)
     );
 
@@ -90,7 +109,8 @@ export function cartLinesFromDb(
       price: v.is_on_offer && v.offer_price !== null ? v.offer_price : v.price,
       image_url: prod.product_images?.[0]?.url || "",
       quantity: item.quantity,
-      stock: availableUnits(stockable, prod.decant_stock_ml),
+      stock: sellableUnits(stockable, prod.decant_stock_ml),
+      supplier_units: supplierUnits(stockable),
     });
   }
   return lines;

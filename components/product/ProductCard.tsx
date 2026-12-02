@@ -97,7 +97,9 @@ const BADGE_TONE: Record<BadgeTone, string> = {
   muted: "bg-krov-void/90 text-krov-ash",
 };
 
-// No `available` / `low_stock` entry: a bottle KROV holds carries no badge.
+// No `available` / `low_stock` / `supplier_backed` entry: a bottle the customer
+// can simply buy carries no badge, whether KROV or the supplier holds it
+// (owner decision, 2026-12-01).
 const STATUS_BADGE: Partial<Record<CardStatus, { label: string; tone: BadgeTone }>> = {
   made_to_order: { label: "Encargar", tone: "quiet" },
   decants_only: { label: "Solo en decants", tone: "quiet" },
@@ -142,6 +144,7 @@ function presentationLabel(state: CardState): string {
       : [
           TYPE_LABEL[v.product_type],
           `${v.size_ml} ml${each}`,
+          // supplier_backed carries no label at all (owner decision, 2026-12-01).
           ...(state.status === "made_to_order" ? ["Por encargo"] : []),
         ];
 
@@ -249,7 +252,9 @@ export default function ProductCard({
       size_ml: presented.size_ml,
       price: price.current,
       image_url: imageUrl,
-      stock: state.units,
+      // Own units plus sellable supplier units; checkout re-decides.
+      stock: state.sellableUnits,
+      supplier_units: Math.max(0, state.sellableUnits - state.units),
     });
     setAdded(true);
     if (addedTimeout.current) clearTimeout(addedTimeout.current);

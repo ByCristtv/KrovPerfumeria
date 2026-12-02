@@ -262,3 +262,48 @@ describe("PurchasePanel: decant combo", () => {
     expect(screen.getAllByText("Agotado").length).toBeGreaterThan(0);
   });
 });
+
+describe("PurchasePanel: supplier-backed (bought like any bottle)", () => {
+  it("offers the normal cart flow with no supplier label, no delivery box and no WhatsApp", () => {
+    const { onAddToCart } = setup({ variant: { stock: 0, supplier_units: 2, supplier_available: true } });
+    expect(screen.queryByText(/Envío extendido/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/proveedor/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Entrega")).not.toBeInTheDocument();
+    expect(inquiry()).not.toBeInTheDocument();
+    fireEvent.click(addToCart()!);
+    expect(onAddToCart).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the owner's configured delivery note, and only that", () => {
+    const variant = makeVariant({ id: "sel", size_ml: 100, stock: 0, supplier_units: 1 });
+    const product = { ...makeProduct({ product_variants: [variant] }), supplier_delivery_note: "Entrega de 2 a 4 días hábiles." };
+    const availability = resolveAvailability(variant, 0);
+    render(
+      <PurchasePanel
+        product={product}
+        selectedVariant={variant}
+        variants={[variant]}
+        quantity={1}
+        effectivePrice={21_000}
+        hasOffer={false}
+        availability={availability}
+        inquiryUrl={null}
+        availableStock={availability.sellableUnits}
+        wholesaleEligible={false}
+        onSelectVariant={vi.fn()}
+        onIncrement={vi.fn()}
+        onDecrement={vi.fn()}
+        onSetQuantity={vi.fn()}
+        onAddToCart={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/Entrega de 2 a 4 días hábiles\./)).toBeInTheDocument();
+    expect(screen.queryByText(/proveedor/i)).not.toBeInTheDocument();
+  });
+
+  it("an in-stock size shows no supplier note while the quantity fits KROV's own stock", () => {
+    setup({ variant: { stock: 3, supplier_units: 2 } });
+    expect(screen.queryByText(/proveedor/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Entrega")).not.toBeInTheDocument();
+  });
+});

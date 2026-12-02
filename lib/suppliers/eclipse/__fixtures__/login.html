@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Portal Mayorista | Eclipse Perfumes CR</title></head>
+<body>
+<!-- Synthetic fixture modeled on the public login page observed anonymously on
+     2026-11-29: a request form, the login form and the password-reset form. -->
+<form method="post" action="https://eclipseperfumes.cr/mayoristas">
+  <input type="text" name="ec_sol_nombre" value="">
+  <input type="hidden" name="ec_sol_nonce" value="0000000000">
+  <button type="submit" name="ec_solicitud" value="1">Enviar solicitud</button>
+</form>
+<form method="post" action="https://eclipseperfumes.cr/mayoristas/ingresar">
+  <input type="email" id="ecLogUser" name="ec_may_user" autocomplete="username" required>
+  <input type="password" id="ecLogPass" name="ec_may_pass" autocomplete="current-password" required>
+  <button type="submit" class="ec-mayo-btn">Ingresar</button>
+</form>
+<form method="post" action="https://eclipseperfumes.cr/mayoristas/ingresar">
+  <input type="email" id="ecMayResetCorreo" name="ec_may_reset_correo" value="" required>
+  <input type="hidden" name="ec_may_reset_nonce" value="0000000000">
+  <button type="submit" name="ec_may_reset" value="1">Generar clave</button>
+</form>
+</body>
+</html>

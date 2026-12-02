@@ -5,6 +5,8 @@ import {
   isDecantLike,
   isInStock,
   resolveAvailability,
+  sellableUnits,
+  supplierUnits,
   type SupplierAwareVariant,
 } from "./stock";
 
@@ -40,6 +42,8 @@ describe("resolveAvailability: the three states", () => {
     expect(resolveAvailability(variant({ stock: 3 }), null)).toEqual({
       status: "in_stock",
       units: 3,
+      supplierUnits: 0,
+      sellableUnits: 3,
       canAddToCart: true,
       canInquire: false,
     });
@@ -51,6 +55,8 @@ describe("resolveAvailability: the three states", () => {
     ).toEqual({
       status: "made_to_order",
       units: 0,
+      supplierUnits: 0,
+      sellableUnits: 0,
       canAddToCart: false,
       canInquire: true,
     });
@@ -62,6 +68,8 @@ describe("resolveAvailability: the three states", () => {
     ).toEqual({
       status: "sold_out",
       units: 0,
+      supplierUnits: 0,
+      sellableUnits: 0,
       canAddToCart: false,
       canInquire: false,
     });
@@ -242,7 +250,14 @@ describe("decant combos: units = the perfume that runs out first", () => {
     expect(soldOut.canInquire).toBe(false);
 
     const inStock = resolveAvailability(combo([{ pool_ml: 50 }, { pool_ml: 50 }]), null);
-    expect(inStock).toEqual({ status: "in_stock", units: 10, canAddToCart: true, canInquire: false });
+    expect(inStock).toEqual({
+      status: "in_stock",
+      units: 10,
+      supplierUnits: 0,
+      sellableUnits: 10,
+      canAddToCart: true,
+      canInquire: false,
+    });
   });
 
   it("isDecantLike / isDecantCombo classify the types", () => {
@@ -321,5 +336,55 @@ describe("resolveAvailability: invariants over every combination", () => {
     const snapshot = JSON.stringify(v);
     resolveAvailability(v, 10);
     expect(JSON.stringify(v)).toBe(snapshot);
+  });
+});
+
+describe("supplier-backed units (automated supplier sync)", () => {
+  it("is supplier_backed when KROV has no units but the supplier does", () => {
+    const result = resolveAvailability(variant({ stock: 0, supplier_units: 2 }), null);
+    expect(result).toEqual({
+      status: "supplier_backed",
+      units: 0,
+      supplierUnits: 2,
+      sellableUnits: 2,
+      canAddToCart: true,
+      canInquire: false,
+    });
+  });
+
+  it("physical stock wins; supplier units only extend the cart cap", () => {
+    const result = resolveAvailability(variant({ stock: 1, supplier_units: 2 }), null);
+    expect(result.status).toBe("in_stock");
+    expect(result.units).toBe(1);
+    expect(result.supplierUnits).toBe(2);
+    expect(result.sellableUnits).toBe(3);
+  });
+
+  it("supplier units beat the manual 'Por encargo' flag", () => {
+    expect(resolveAvailability(variant({ stock: 0, supplier_units: 1, supplier_available: true }), null).status).toBe(
+      "supplier_backed"
+    );
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, null, undefined])("fails closed for supplier_units = %s", (units) => {
+    const result = resolveAvailability(variant({ stock: 0, supplier_units: units as number }), null);
+    expect(result.status).toBe("sold_out");
+    expect(result.canAddToCart).toBe(false);
+  });
+
+  it("never applies to decants or combos, whatever a bad payload says", () => {
+    const dec = variant({ product_type: "decant", size_ml: 5, stock: 0, supplier_units: 5 });
+    expect(resolveAvailability(dec, 0).status).toBe("sold_out");
+    expect(sellableUnits(dec, 0)).toBe(0);
+    const combo = variant({ product_type: "decant_combo", size_ml: 5, stock: 0, supplier_units: 5, combo_components: [] });
+    expect(resolveAvailability(combo, null).status).toBe("sold_out");
+    expect(supplierUnits(combo)).toBe(0);
+  });
+
+  it("keeps availableUnits / isInStock physical-only (SEO, low-stock, offers stay about KROV stock)", () => {
+    const v = variant({ stock: 0, supplier_units: 2 });
+    expect(availableUnits(v, null)).toBe(0);
+    expect(isInStock(v, null)).toBe(false);
+    expect(sellableUnits(v, null)).toBe(2);
   });
 });

@@ -231,6 +231,7 @@ describe("precedence over EVERY combination (the rule, not the examples)", () =>
     const expected = {
       available: "add_to_cart",
       low_stock: "add_to_cart",
+      supplier_backed: "add_to_cart",
       made_to_order: "whatsapp",
       decants_only: "choose_decant",
       sold_out: "none",
@@ -544,5 +545,45 @@ describe("decant combos on the card", () => {
     expect(s?.status).toBe("decants_only");
     expect(s?.price.current).toBe(9_000);
     expect(s?.decantsAvailable.map((v) => v.id)).toEqual(["combo-5"]);
+  });
+});
+
+describe("resolveCardState: supplier-backed bottles (automated sync)", () => {
+  it("own stock wins and supplier units extend the quick-add cap", () => {
+    const s = state(product([bottle({ stock: 2, supplier_units: 2 })]));
+    expect(s.status).toBe("low_stock");
+    expect(s.action).toBe("add_to_cart");
+    expect(s.units).toBe(2);
+    expect(s.sellableUnits).toBe(4);
+  });
+
+  it("no own stock + supplier units -> supplier_backed with add to cart, never WhatsApp", () => {
+    const s = state(product([bottle({ stock: 0, supplier_units: 2, supplier_available: true })]));
+    expect(s.status).toBe("supplier_backed");
+    expect(s.action).toBe("add_to_cart");
+    expect(s.units).toBe(0);
+    expect(s.sellableUnits).toBe(2);
+  });
+
+  it("ranks above 'Por encargo' and above decants-only", () => {
+    const s = state(product([bottle({ stock: 0, supplier_units: 1 }), ...DECANTS], 100));
+    expect(s.status).toBe("supplier_backed");
+    expect(s.alsoDecants).toBe(true);
+  });
+
+  it("a supplier-backed bottle without a usable price offers no quick add", () => {
+    const s = state(product([bottle({ stock: 0, supplier_units: 2, price: 0 })]));
+    expect(s.status).toBe("supplier_backed");
+    expect(s.action).toBe("none");
+  });
+
+  it("zero supplier units fall back to the existing states", () => {
+    expect(state(product([bottle({ stock: 0, supplier_units: 0, supplier_available: true })])).status).toBe("made_to_order");
+    expect(state(product([bottle({ stock: 0, supplier_units: 0 })])).status).toBe("sold_out");
+  });
+
+  it("other states never carry supplier capacity", () => {
+    expect(state(product([bottle({ stock: 0, supplier_available: true })])).sellableUnits).toBe(0);
+    expect(state(product([bottle()])).sellableUnits).toBe(0);
   });
 });

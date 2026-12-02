@@ -96,6 +96,12 @@ export interface ProductVariant {
    */
   supplier_available?: boolean | null;
   /**
+   * Sellable SUPPLIER units (automated sync), attached server-side by
+   * lib/suppliers/storefront.ts from get_supplier_offers. Absent = 0. Never KROV
+   * stock: see `resolveAvailability` / `sellableUnits` in lib/stock.ts.
+   */
+  supplier_units?: number | null;
+  /**
    * `decant_combo` only: the pools of the perfumes it pours, attached by
    * lib/combos/components.ts. Absent = not loaded = 0 units (fail-closed).
    */
@@ -117,6 +123,11 @@ export interface ProductDetailData {
   decant_stock_ml: number;
   /** Decant combos only: the perfumes it pours, in display order. */
   combo_items?: ComboItem[];
+  /**
+   * Configured delivery note for supplier-backed variants (suppliers.delivery_note);
+   * null/absent = none configured (the storefront then promises no timeframe).
+   */
+  supplier_delivery_note?: string | null;
   brands: { name: string } | null;
   /** `slug` lets callers tell commercial categories from the legacy gender ones. */
   categories: { id: string; name: string; slug?: string }[];
@@ -143,6 +154,8 @@ export interface ProductCardVariant {
   sku?: string;
   /** `undefined`/`null` = not verified = NOT available; see `ProductVariant`. */
   supplier_available?: boolean | null;
+  /** Sellable supplier units; see `ProductVariant.supplier_units`. */
+  supplier_units?: number | null;
   /** `decant_combo` only; see `ProductVariant.combo_components`. */
   combo_components?: ComboComponentStock[];
 }
@@ -189,7 +202,7 @@ export interface FeaturedOffer {
    * `in_stock` = normal cart flow; `made_to_order` = "Por encargo", WhatsApp
    * inquiry on the product page only. Sold-out variants never become slides.
    */
-  availability: "in_stock" | "made_to_order";
+  availability: "in_stock" | "supplier_backed" | "made_to_order";
   name: string;
   brand: string | null;
   description: string | null;
@@ -287,7 +300,13 @@ export type CartLineItem = {
   price: number;
   image_url: string;
   quantity: number;
+  /** The line's quantity cap: own units + supplier units (lib/stock.ts sellableUnits). */
   stock: number;
+  /**
+   * How many of `stock` come from the supplier (they ship with the extended
+   * delivery note). Absent/0 = all own stock. Display-only: checkout decides.
+   */
+  supplier_units?: number;
 };
 
 export type CartStore = {

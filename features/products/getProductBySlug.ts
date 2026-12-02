@@ -2,6 +2,11 @@ import { cache } from "react";
 import { supabase } from "@/lib/supabase/client";
 import type { ProductDetailData } from "@/types/product";
 import { attachCombosToDetail, comboProductIds, fetchComboItems } from "@/lib/combos/components";
+import {
+  attachSupplierToDetail,
+  fetchSupplierOffers,
+  supplierCandidateIds,
+} from "@/lib/suppliers/storefront";
 
 /**
  * Fetch a single product by slug for the public detail page.
@@ -59,8 +64,14 @@ export const getProductBySlug = cache(async function getProductBySlug(
   const product = data as unknown as ProductDetailData | null;
   if (!product) return null;
 
-  // A combo's units come from its perfumes' pools (hidden perfumes included).
+  // A combo's units come from its perfumes' pools (hidden perfumes included);
+  // a bottle's supplier units from get_supplier_offers. Both lookups in parallel.
   const comboIds = comboProductIds([product]);
-  if (comboIds.length === 0) return product;
-  return attachCombosToDetail(product, await fetchComboItems(comboIds));
+  const [withCombos, offers] = await Promise.all([
+    comboIds.length === 0
+      ? Promise.resolve(product)
+      : fetchComboItems(comboIds).then((items) => attachCombosToDetail(product, items)),
+    fetchSupplierOffers(supplierCandidateIds(product.product_variants)),
+  ]);
+  return attachSupplierToDetail(withCombos, offers);
 });

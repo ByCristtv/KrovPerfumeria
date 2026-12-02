@@ -37,7 +37,7 @@ interface PurchasePanelProps {
   availability: Availability;
   /** Prefilled WhatsApp link; set exactly when the variant is made to order. */
   inquiryUrl: string | null;
-  /** Sellable units of the selected variant (decant-aware). */
+  /** Units the cart may hold of the selected variant: own (decant-aware) + supplier. */
   availableStock: number;
   onAddToCart: () => void;
   /** Attached to the quantity + CTA block; the mobile purchase bar watches it. */
@@ -184,6 +184,15 @@ export default function PurchasePanel({
           </div>
         ) : (
           <div className="grid min-w-[10.5rem] flex-1 md:min-w-0 md:flex-none">
+            {/* Supplier-sourced units carry no label (owner decision,
+                2026-12-01). Only a delivery note the owner configured in
+                /admin/proveedores is shown, for a supplier-backed size or an
+                in-stock size whose chosen quantity goes beyond KROV's own units. */}
+            {product.supplier_delivery_note &&
+              (availability.status === "supplier_backed" ||
+                (availability.supplierUnits > 0 && quantity > availability.units)) && (
+                <SupplierDeliveryNotice note={product.supplier_delivery_note} />
+              )}
             <AddToCartButton
               onAdd={onAddToCart}
               disabled={!availability.canAddToCart}
@@ -220,6 +229,20 @@ function MadeToOrderNotice() {
       <p className="mt-1.5 text-xs leading-relaxed text-krov-ash md:mt-2 md:text-[13px]">
         Tiempo estimado de entrega: 1 a 3 días
       </p>
+    </div>
+  );
+}
+
+/**
+ * The owner's delivery note (suppliers.delivery_note) for supplier-sourced
+ * units, set like the "Entrega" box of a made-to-order bottle. Never mentions
+ * the supplier's name, quantity or anything internal.
+ */
+function SupplierDeliveryNotice({ note }: { note: string }) {
+  return (
+    <div className="mb-2.5 border border-krov-smoke bg-krov-coal px-3.5 py-3 md:mb-3 md:px-4 md:py-3.5">
+      <p className="text-[10px] uppercase tracking-[0.24em] text-krov-rose">Entrega</p>
+      <p className="mt-1.5 text-xs leading-relaxed text-krov-ash md:mt-2 md:text-[13px]">{note}</p>
     </div>
   );
 }

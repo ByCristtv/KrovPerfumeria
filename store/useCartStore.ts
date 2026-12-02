@@ -31,6 +31,7 @@ export const useCartStore = create<CartStore>()(
                 ? {
                     ...i,
                     stock: newItem.stock,
+                    supplier_units: newItem.supplier_units,
                     quantity: Math.max(i.quantity, Math.min(i.quantity + 1, newItem.stock)),
                   }
                 : i

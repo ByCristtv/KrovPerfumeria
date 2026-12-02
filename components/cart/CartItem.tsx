@@ -62,7 +62,6 @@ export default function CartItem({
     // on the eligible path, so retail buyers never see the wholesale badges.
     const wholesaleConfigured = line?.wholesaleConfigured ?? false;
     const wholesalePrice = line?.wholesalePrice ?? null;
-
     return (
         <article className="border-b border-krov-smoke py-5">
             <div className="flex gap-4 sm:gap-6">

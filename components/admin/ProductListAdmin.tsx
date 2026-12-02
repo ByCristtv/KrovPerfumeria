@@ -87,6 +87,9 @@ function formatChecked(iso: string | null | undefined): string | null {
 /** What a customer would see for this row, in the storefront's own words. */
 const STORE_STATUS_LABEL: Record<AvailabilityStatus, string> = {
   in_stock: "En stock",
+  // Not reachable from this cell (it never carries supplier_units); the
+  // automated supplier state lives in /admin/proveedores.
+  supplier_backed: "Stock del proveedor",
   made_to_order: "Por encargo",
   sold_out: "Agotado",
 };

@@ -1,4 +1,4 @@
-import { availableUnits, isDecantLike, resolveAvailability } from "@/lib/stock";
+import { availableUnits, isDecantLike, resolveAvailability, sellableUnits } from "@/lib/stock";
 import type { ProductCardData, ProductCardVariant } from "@/types/product";
 
 /**
@@ -8,8 +8,10 @@ import type { ProductCardData, ProductCardVariant } from "@/types/product";
  * in for another:
  *
  *   1. its own bottle     KROV's physical stock of a full bottle / set
- *   2. the supplier       KROV can order that bottle ("Por encargo"); this is NOT
- *                         stock - it is a promise to ask, never to ship
+ *   2. the supplier       either the automated sync says KROV can sell the
+ *                         supplier's bottle (the cart, no label), or an
+ *                         admin verified it by hand ("Por encargo", WhatsApp).
+ *                         Neither is KROV stock
  *   3. decants            poured from the parent's shared ml pool; a decant is
  *                         available only if floor(pool / size) >= 1. A decant
  *                         COMBO is treated as a decant here: poured on demand,
@@ -18,7 +20,8 @@ import type { ProductCardData, ProductCardVariant } from "@/types/product";
  * The card shows ONE primary state, by strict precedence:
  *
  *   own bottle in stock              -> available / low_stock   (action: add to cart)
- *   else supplier can order it       -> made_to_order           (action: WhatsApp)
+ *   else supplier units can be sold  -> supplier_backed         (action: add to cart; no badge)
+ *   else supplier can be asked       -> made_to_order           (action: WhatsApp)
  *   else some decant is in stock     -> decants_only            (action: choose decant)
  *   else                             -> sold_out                (no action)
  *
@@ -38,6 +41,7 @@ export const LOW_STOCK_THRESHOLD = 5;
 export type CardStatus =
   | "available"
   | "low_stock"
+  | "supplier_backed"
   | "made_to_order"
   | "decants_only"
   | "sold_out";
@@ -72,6 +76,11 @@ export interface CardState {
   price: CardPrice;
   /** Own units of the presented bottle; 0 unless the status is available / low_stock. */
   units: number;
+  /**
+   * What the cart may hold of the presented variant: own units plus sellable
+   * supplier units. The quick-add cap; checkout decides authoritatively.
+   */
+  sellableUnits: number;
   /** Decants that can be bought right now, smallest first. */
   decantsAvailable: ProductCardVariant[];
   /** Smallest purchasable decant, in ml; null when there is none. */
@@ -186,6 +195,8 @@ function decantsOnlyState(
     kind: "decants",
     price: cardPrice(start),
     units: 0,
+    // No quick add: the decant is chosen on the product page.
+    sellableUnits: 0,
     alsoDecants: false,
   };
 }
@@ -199,10 +210,10 @@ export function resolveCardState(product: CardInput): CardState | null {
   if (!parts) return null;
   const { featured, pool, variants, bottles, decantsAvailable, decantFromMl } = parts;
 
-  const inStock = bottles.filter((b) => resolveAvailability(b, pool).status === "in_stock");
-  const orderable = bottles.filter(
-    (b) => resolveAvailability(b, pool).status === "made_to_order"
-  );
+  const statusOf = (b: ProductCardVariant) => resolveAvailability(b, pool).status;
+  const inStock = bottles.filter((b) => statusOf(b) === "in_stock");
+  const supplierBacked = bottles.filter((b) => statusOf(b) === "supplier_backed");
+  const orderable = bottles.filter((b) => statusOf(b) === "made_to_order");
 
   const base = {
     decantsAvailable,
@@ -223,11 +234,30 @@ export function resolveCardState(product: CardInput): CardState | null {
       kind: "bottle",
       price,
       units,
+      // Supplier units of the same bottle, if any, extend the cart's cap.
+      sellableUnits: sellableUnits(owned, pool),
       alsoDecants: false,
     };
   }
 
-  // 2 ── Not in stock, but the supplier can be asked.
+  // 2 ── Not on KROV's shelf, but the supplier sync says it can be sold.
+  const sourced = pickPrimary(supplierBacked, featured?.id);
+  if (sourced) {
+    const price = cardPrice(sourced);
+    return {
+      ...base,
+      status: "supplier_backed",
+      action: price.current === null ? "none" : "add_to_cart",
+      presented: sourced,
+      kind: "bottle",
+      price,
+      units: 0,
+      sellableUnits: sellableUnits(sourced, pool),
+      alsoDecants: decantsAvailable.length > 0,
+    };
+  }
+
+  // 3 ── Not in stock, but the supplier can be asked.
   const ordered = pickPrimary(orderable, featured?.id);
   if (ordered) {
     return {
@@ -238,16 +268,17 @@ export function resolveCardState(product: CardInput): CardState | null {
       kind: "bottle",
       price: cardPrice(ordered),
       units: 0,
+      sellableUnits: 0,
       alsoDecants: decantsAvailable.length > 0,
     };
   }
 
-  // 3 ── No bottle by any route, but a decant can be bought.
+  // 4 ── No bottle by any route, but a decant can be bought.
   if (decantsAvailable.length > 0) {
     return decantsOnlyState(decantsAvailable, decantFromMl);
   }
 
-  // 4 ── Nothing can be bought or asked about.
+  // 5 ── Nothing can be bought or asked about.
   const shown = featured ?? bottles[0] ?? variants[0];
   const listed = cardPrice(shown);
   return {
@@ -260,6 +291,7 @@ export function resolveCardState(product: CardInput): CardState | null {
     // not advertised: no struck-through price, no discount badge.
     price: { current: listed.current, original: null, discountPercent: null },
     units: 0,
+    sellableUnits: 0,
     alsoDecants: false,
   };
 }
@@ -299,6 +331,7 @@ export function resolveDecantCardState(product: CardInput): CardState | null {
     kind: "decants",
     price: { current: null, original: null, discountPercent: null },
     units: 0,
+    sellableUnits: 0,
     alsoDecants: false,
   };
 }

@@ -126,49 +126,94 @@ export function isInStock(
 }
 
 /**
- * The three customer-facing states of a variant.
+ * The four customer-facing states of a variant.
  *
- *   in_stock       KROV owns sellable units  -> normal add-to-cart flow.
- *   made_to_order  none owned, but the supplier was verified to have it
- *                  ("Por encargo") -> WhatsApp inquiry only; never the cart.
- *   sold_out       neither ("Agotado") -> no purchase, no inquiry.
+ *   in_stock         KROV owns sellable units  -> normal add-to-cart flow.
+ *   supplier_backed  none owned, but the automated supplier sync says the
+ *                    supplier can provide it -> normal add-to-cart flow, no
+ *                    label; the units are reserved from the supplier at
+ *                    checkout (and the owner's delivery note, if any, shown).
+ *   made_to_order    none owned, an admin verified the supplier by hand
+ *                    ("Por encargo") -> WhatsApp inquiry only; never the cart.
+ *   sold_out         none of the above ("Agotado") -> no purchase, no inquiry.
  *
- * Derived on demand from stock + `supplier_available`; never stored, so it can
- * never disagree with the inventory it summarises.
+ * Derived on demand; never stored, so it can never disagree with the inventory
+ * it summarises.
  */
-export type AvailabilityStatus = "in_stock" | "made_to_order" | "sold_out";
+export type AvailabilityStatus = "in_stock" | "supplier_backed" | "made_to_order" | "sold_out";
 
 /**
- * A variant as `resolveAvailability` reads it: the stock shape plus the supplier
- * flag. The flag is optional/nullable on purpose - payloads fetched before the
- * column existed (or by a query that does not select it) simply do not carry it,
- * and that has to read as "not verified", never as "available".
+ * A variant as `resolveAvailability` reads it: the stock shape plus the two
+ * supplier signals. Both are optional/nullable on purpose - payloads fetched
+ * by a query that does not carry them must read as "not available from the
+ * supplier", never as "available".
  */
 export interface SupplierAwareVariant extends StockableVariant {
+  /**
+   * Manual "Por encargo" flag (admin verified the supplier by hand). For a
+   * bottle LINKED to a live supplier sync, lib/suppliers/storefront.ts forces it
+   * to false: the sync, not the hand-set flag, decides that bottle.
+   */
   supplier_available?: boolean | null;
+  /**
+   * Sellable SUPPLIER units, as computed by the database (get_supplier_offers:
+   * fresh sync, confirmed mapping, buffer, caps, reservations, kill switch).
+   * Attached server-side by lib/suppliers/storefront.ts; never computed here
+   * and never trusted from a client. Absent = 0.
+   */
+  supplier_units?: number | null;
 }
 
 export interface Availability {
   status: AvailabilityStatus;
   /**
-   * Units KROV can sell immediately (decant-aware) - the same number
-   * `availableUnits` returns, and 0 unless `status` is `in_stock`. Supplier
-   * availability never contributes units.
+   * Units KROV can ship from its OWN inventory (decant-aware) - the same number
+   * `availableUnits` returns. 0 unless `status` is `in_stock`. Supplier units
+   * never count here, so "Últimas N unidades" and SEO stay about KROV's stock.
    */
   units: number;
+  /** Supplier units sellable on top of `units` (0 for decants and combos). */
+  supplierUnits: number;
+  /** Everything the cart may hold for this variant: `units + supplierUnits`. */
+  sellableUnits: number;
   /** The normal purchase flow (cart -> checkout) may be offered. */
   canAddToCart: boolean;
   /** The WhatsApp availability inquiry may be offered. */
   canInquire: boolean;
 }
 
-function availability(status: AvailabilityStatus, units: number): Availability {
+function availability(status: AvailabilityStatus, units: number, supplier: number): Availability {
+  const supplierUnits = status === "in_stock" || status === "supplier_backed" ? supplier : 0;
   return {
     status,
     units,
-    canAddToCart: status === "in_stock",
+    supplierUnits,
+    sellableUnits: units + supplierUnits,
+    canAddToCart: status === "in_stock" || status === "supplier_backed",
     canInquire: status === "made_to_order",
   };
+}
+
+/**
+ * Sellable supplier units of a variant, as attached by the server. 0 for a
+ * decant or a combo (they are KROV's own liquid only) and for anything that is
+ * not a positive whole number.
+ */
+export function supplierUnits(variant: SupplierAwareVariant): number {
+  if (isDecantLike(variant.product_type)) return 0;
+  const n = Number(variant.supplier_units);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Everything the cart may hold for a variant: own units plus supplier units.
+ * The cart's quantity cap; checkout (place_order) re-decides authoritatively.
+ */
+export function sellableUnits(
+  variant: SupplierAwareVariant,
+  decantPoolMl: number | null | undefined
+): number {
+  return Math.max(0, availableUnits(variant, decantPoolMl)) + supplierUnits(variant);
 }
 
 /**
@@ -176,22 +221,24 @@ function availability(status: AvailabilityStatus, units: number): Availability {
  * Cards, the detail page, the sticky bar and the variant selector must all ask
  * this instead of re-deriving it from `stock`.
  *
- *   1. Physical units > 0                       -> in_stock. Physical stock wins:
- *      a variant that is ALSO flagged `supplier_available` is a normal sale.
- *   2. No units, and `supplier_available` is exactly `true`, and the variant is
- *      neither a decant nor a combo            -> made_to_order.
- *   3. Anything else                            -> sold_out.
+ *   1. Physical units > 0                       -> in_stock. Physical stock wins;
+ *      supplier units, if any, are extra cart capacity on top (`supplierUnits`).
+ *   2. No own units, but sellable supplier units (database-computed, attached
+ *      server-side)                             -> supplier_backed (cart).
+ *   3. No units at all, and `supplier_available` is exactly `true`, and the
+ *      variant is neither a decant nor a combo  -> made_to_order (WhatsApp).
+ *   4. Anything else                            -> sold_out.
  *
- * Fail-closed on purpose: `null`, `undefined` and any non-`true` value (legacy
- * rows, a query that did not select the column) are "not verified". Decants and
- * decant combos are never made-to-order - their only inventory is KROV's own ml
- * pools, so supplier stock is never decant liquid (the database enforces the
- * same rule with `chk_decant_not_supplier_available` and
- * `chk_decant_combo_not_supplier_available`; this keeps the UI correct even if
- * a bad row slipped through).
+ * Fail-closed on purpose: `null`, `undefined` and any non-`true` / non-positive
+ * value are "not available from the supplier". Decants and decant combos are
+ * never supplier-backed nor made-to-order - their only inventory is KROV's own
+ * ml pools (the database enforces the same rule with
+ * `chk_decant_not_supplier_available`, `chk_decant_combo_not_supplier_available`
+ * and the supplier_product_links guard; this keeps the UI correct even if a bad
+ * row slipped through).
  *
- * @param variant       The variant (product_type, size_ml, stock, supplier flag,
- *                      and `combo_components` for a combo).
+ * @param variant       The variant (product_type, size_ml, stock, supplier
+ *                      signals, and `combo_components` for a combo).
  * @param decantPoolMl  Parent product's `decant_stock_ml`; only consulted for plain decants.
  */
 export function resolveAvailability(
@@ -199,17 +246,22 @@ export function resolveAvailability(
   decantPoolMl: number | null | undefined
 ): Availability {
   const units = availableUnits(variant, decantPoolMl);
+  const supplier = supplierUnits(variant);
 
   if (Number.isFinite(units) && units > 0) {
-    return availability("in_stock", units);
+    return availability("in_stock", units, supplier);
+  }
+
+  if (supplier > 0) {
+    return availability("supplier_backed", 0, supplier);
   }
 
   // Decants and combos are poured from KROV's own liquid only, never ordered
   // from the supplier (DB: chk_decant_not_supplier_available,
   // chk_decant_combo_not_supplier_available).
   if (!isDecantLike(variant.product_type) && variant.supplier_available === true) {
-    return availability("made_to_order", 0);
+    return availability("made_to_order", 0, 0);
   }
 
-  return availability("sold_out", 0);
+  return availability("sold_out", 0, 0);
 }

@@ -42,6 +42,14 @@ import type {
 export interface CheckoutDeps {
   supabase: SupabaseClient<Database>;
   admin: SupabaseClient<Database>;
+  /**
+   * Runs right before a NEW order is placed (never on the update path, whose
+   * items and reservations are unchanged): lets the supplier integration
+   * refresh its catalog when the cart relies on supplier units and the data is
+   * old (lib/suppliers/checkoutRefresh.ts). Best effort - a failure here never
+   * fails the checkout; place_order decides on whatever data there is.
+   */
+  refreshSupplierStock?: (items: CheckoutLineItem[]) => Promise<unknown>;
 }
 
 export interface CheckoutInput {
@@ -160,6 +168,16 @@ async function createCheckout(
   input: CheckoutInput
 ): Promise<CheckoutResult> {
   const processor = getPaymentProcessor(input.payment_method);
+
+  if (deps.refreshSupplierStock) {
+    try {
+      await deps.refreshSupplierStock(input.items);
+    } catch (err) {
+      console.warn("[checkout] supplier refresh failed; placing the order on current data", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
 
   const placed = await placeOrder(deps.supabase, {
     customer: input.customer,

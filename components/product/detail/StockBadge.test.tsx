@@ -55,4 +55,18 @@ describe("StockBadge", () => {
     expect(screen.getByText("Agotado")).toBeInTheDocument();
     expect(screen.queryByText("Por encargo")).not.toBeInTheDocument();
   });
+
+  it("supplier-backed: plain 'Disponible', no supplier label, never shown as KROV stock", () => {
+    badge({ stock: 0, supplier_units: 2 });
+    expect(screen.getByText("Disponible")).toBeInTheDocument();
+    expect(screen.queryByText(/Envío extendido/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("En existencia")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Últimas/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Agotado")).not.toBeInTheDocument();
+  });
+
+  it("own stock + supplier units: the unit count is KROV's own stock only", () => {
+    badge({ stock: 2, supplier_units: 2 });
+    expect(screen.getByText("Últimas 2 unidades")).toBeInTheDocument();
+  });
 });

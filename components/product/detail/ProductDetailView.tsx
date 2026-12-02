@@ -97,7 +97,9 @@ export default function ProductDetailView({
         size_ml: v.size_ml,
         price: sel.effectivePrice,
         image_url: primaryImage,
+        // Own + supplier units; place_order splits them and re-validates.
         stock: sel.availableStock,
+        supplier_units: sel.availability.supplierUnits,
       });
     }
   }, [addItem, product, sel, primaryImage]);

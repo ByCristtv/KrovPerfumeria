@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase/client";
 import { withCardCombos } from "@/lib/combos/components";
+import { applyOffersToCards, fetchOffersForCards } from "@/lib/suppliers/storefront";
 import { relatedGenders } from "@/lib/catalogCategoryFilter";
 import type { ProductCardData, ProductGender } from "@/types/product";
 
@@ -101,8 +102,9 @@ export async function getRelatedProducts(
     );
   }
 
-  // Attach combo stock once, for the picked cards only.
-  return withCardCombos(picked);
+  // Attach combo stock and supplier units once, for the picked cards only.
+  const [withCombos, offers] = await Promise.all([withCardCombos(picked), fetchOffersForCards(picked)]);
+  return applyOffersToCards(withCombos, offers);
 }
 
 /**

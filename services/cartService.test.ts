@@ -11,6 +11,8 @@ const db = vi.hoisted(() => ({
   comboRows: [] as unknown[],
   rpcCalls: [] as string[][],
   rpcFails: false,
+  offerCalls: [] as string[][],
+  offerRows: [] as unknown[],
 }));
 
 vi.mock("@/lib/supabase/client", () => ({
@@ -20,8 +22,12 @@ vi.mock("@/lib/supabase/client", () => ({
         eq: vi.fn(async () => ({ data: db.rows, error: null })),
       })),
     })),
-    rpc: vi.fn(async (_name: string, args: { p_combo_product_ids: string[] }) => {
-      db.rpcCalls.push(args.p_combo_product_ids);
+    rpc: vi.fn(async (name: string, args: { p_combo_product_ids?: string[]; p_variant_ids?: string[] }) => {
+      if (name === "get_supplier_offers") {
+        db.offerCalls.push(args.p_variant_ids ?? []);
+        return { data: db.offerRows, error: null };
+      }
+      db.rpcCalls.push(args.p_combo_product_ids ?? []);
       return db.rpcFails
         ? { data: null, error: { message: "boom" } }
         : { data: db.comboRows, error: null };
@@ -75,6 +81,8 @@ beforeEach(() => {
   db.comboRows = [];
   db.rpcCalls = [];
   db.rpcFails = false;
+  db.offerCalls = [];
+  db.offerRows = [];
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -126,5 +134,37 @@ describe("fetchCartFromDB — line stock is sellable units", () => {
       ["a", 2, 9_000],
       ["b", 1, 9_000],
     ]);
+  });
+});
+
+describe("fetchCartFromDB — supplier-backed units", () => {
+  it("adds database-computed supplier units to a bottle's cap and records them", async () => {
+    db.rows = [cartRow("bottle", "full_size", 100, { stock: 1 })];
+    db.offerRows = [{ variant_id: "bottle", sellable_units: 2, delivery_note: null }];
+    const [line] = await fetchCartFromDB("u1");
+    expect(line.stock).toBe(3);
+    expect(line.supplier_units).toBe(2);
+  });
+
+  it("a supplier-only bottle (stock 0) can stay in the cart", async () => {
+    db.rows = [cartRow("bottle", "full_size", 100, { stock: 0 })];
+    db.offerRows = [{ variant_id: "bottle", sellable_units: 1, delivery_note: null }];
+    const [line] = await fetchCartFromDB("u1");
+    expect(line.stock).toBe(1);
+    expect(line.supplier_units).toBe(1);
+  });
+
+  it("never asks for supplier stock of decants or combos", async () => {
+    db.rows = [cartRow("dec5", "decant", 5, { pool: 50 }), cartRow("bottle", "full_size", 100, { stock: 2 })];
+    await fetchCartFromDB("u1");
+    expect(db.offerCalls).toEqual([["bottle"]]);
+  });
+
+  it("ignores a supplier answer for a decant even if one came back", async () => {
+    db.rows = [cartRow("dec5", "decant", 5, { pool: 10 })];
+    db.offerRows = [{ variant_id: "dec5", sellable_units: 5, delivery_note: null }];
+    const [line] = await fetchCartFromDB("u1");
+    expect(line.stock).toBe(2);
+    expect(line.supplier_units).toBe(0);
   });
 });

@@ -6,6 +6,8 @@ import CartItem from "@/components/cart/CartItem";
 import { useCart } from "@/hooks/useCart";
 import { useCartPricing } from "@/hooks/useCartPricing";
 import { useIsMounted } from "@/hooks/useIsMounted";
+import { useCartRevalidation } from "@/hooks/useCartRevalidation";
+import CartAvailabilityNotice from "@/components/cart/CartAvailabilityNotice";
 import { formatPrice } from "@/lib/format";
 
 const serif = "var(--font-krov-display), 'Cormorant Garamond', Georgia, serif";
@@ -38,6 +40,10 @@ export default function CartPage() {
 	// server recomputes authoritatively at checkout.
 	const { pricing } = useCartPricing(cart);
 
+	// Re-check every line against the server (own stock, decants, supplier
+	// units) and say what changed, before the customer heads to checkout.
+	const { notices, dismiss } = useCartRevalidation();
+
 	if (!mounted) {
 		return null;
 	}
@@ -69,6 +75,10 @@ export default function CartPage() {
 					</p>
 					<div className="krov-rule mt-7 h-px w-full" />
 				</header>
+
+				<div className="mt-6">
+					<CartAvailabilityNotice notices={notices} onDismiss={dismiss} />
+				</div>
 
 				{cart.length === 0 ? (
 					<div
