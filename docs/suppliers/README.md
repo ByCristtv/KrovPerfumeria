@@ -226,13 +226,26 @@ With a few mapped bottles:
 
 ---
 
-## 5. Scheduling (create it only after shadow mode looks right)
+## 5. Scheduling
 
 The cadence lives in the database (`suppliers.sync_interval_minutes`, default 30),
-so the scheduler may fire more often; extra calls just answer `not_due`. Two
-options:
+so the scheduler may fire more often; extra calls just answer `not_due`.
 
-**A. Supabase pg_cron + pg_net.** Works on any Vercel plan; pg_cron is already
+**In use: Vercel Cron** (`vercel.json`, every 10 minutes, Vercel Pro).
+
+- Set `SUPPLIER_SYNC_CRON_SECRET` and `CRON_SECRET` to the **same** value (32+
+  chars), **Production only**. The route checks the first; Vercel Cron sends the
+  second as `Authorization: Bearer $CRON_SECRET`. Redeploy after changing them.
+- Vercel runs crons only on the production deployment, so previews never fire it.
+- Check: Vercel → Settings → Cron Jobs → Run. 200 = reached the sync, 401 = the
+  two secrets differ, 503 = `SUPPLIER_SYNC_CRON_SECRET` missing or too short.
+  Scheduled runs show in `/admin/proveedores` with trigger "Cron".
+- Stop it: turn off "Sincronización activa" in Ajustes (immediate), or disable
+  the cron in Vercel.
+- A sub-daily cron makes deployments fail on a Hobby plan: if the project is
+  ever downgraded, remove the entry from `vercel.json`.
+
+**Alternative, do not run both: Supabase pg_cron + pg_net.** Works on any Vercel plan; pg_cron is already
 used by the abandoned-order sweep. Enable `pg_net` (Dashboard → Database →
 Extensions). Store the secret in Vault, typing it into the SQL editor yourself:
 
@@ -255,12 +268,6 @@ SELECT cron.schedule(
 );
 -- Stop it:  SELECT cron.unschedule('supplier-sync-eclipse');
 ```
-
-**B. Vercel Cron.** Only on a plan that allows sub-daily crons; Hobby is daily.
-Add a `vercel.json` cron for `/api/cron/supplier-sync` and set
-`SUPPLIER_SYNC_CRON_SECRET`. Vercel Cron sends `Authorization: Bearer
-$CRON_SECRET`, so set `CRON_SECRET` to the same value. Not added to the repo on
-purpose: a sub-daily cron in `vercel.json` makes Hobby deployments fail.
 
 Only one environment should talk to Eclipse. TESTING runs are manual, from
 `pnpm dev`. Do not point two schedulers at one wholesale account.
@@ -309,3 +316,21 @@ Only one environment should talk to Eclipse. TESTING runs are manual, from
 To stop contacting Eclipse, turn off **Sincronización activa**, unschedule the
 cron, or unset `SUPPLIER_SYNC_LIVE_FETCH`. Existing reservations stay auditable.
 Rolling back the code never requires rolling back the database.
+
+---
+
+## 7. Copying the links from TESTING to production
+
+Links are matched by values that mean the same in both databases (the supplier's
+own id, and product slug + type + size), so the variant UUIDs may differ.
+Scripts in `supabase/supplier_links/`:
+
+1. `01_export_links_testing.sql` on TESTING: one read-only SELECT, copy the
+   `links_json` cell.
+2. `02_import_links_production.sql` on production, after at least one real sync
+   there: paste the cell, run as `DRY_RUN` (writes nothing, the error text is
+   the report), then switch `c_mode` to `APPLY`. Re-running is safe.
+
+Links that cannot be matched (supplier product not synced, variant missing,
+already linked elsewhere) are listed with the reason and left for the admin
+panel.
