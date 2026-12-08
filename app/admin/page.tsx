@@ -59,7 +59,7 @@ const SECTIONS: AdminSection[] = [
     href: "/admin/clientes",
     title: "Clientes",
     description:
-      "Consulta a tus clientes registrados, su XP, su rango y su historial de pedidos. Ajusta su XP o confirma su correo cuando haga falta.",
+      "Consulta a tus clientes registrados, su XP, su rango y su historial de pedidos. Ajusta su XP o confirma y corrige su correo cuando haga falta.",
     Icon: Users,
   },
   {

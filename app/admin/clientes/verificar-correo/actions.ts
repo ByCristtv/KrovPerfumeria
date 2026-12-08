@@ -1,39 +1,48 @@
 "use server";
 
-import type { PostgrestError, SupabaseClient, User } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import type { User } from "@supabase/supabase-js";
 import {
   RESTRICTION_MESSAGES,
   canManuallyConfirm,
   isUuid,
   normalizeEmailInput,
   toAccountSnapshot,
-  type AccountProfileSummary,
   type AuthAccountSnapshot,
 } from "@/lib/customers/emailVerification";
 import type { ActionResult } from "@/types/action";
-import type { Database } from "@/types/database";
+import {
+  ACCOUNT_CHANGED,
+  ACCOUNT_GONE,
+  AUTH_UNAVAILABLE,
+  MISSING_MIGRATION,
+  MISSING_SERVICE_KEY,
+  authorizeAdmin,
+  createServiceClientSafe,
+  getAuthUser,
+  loadAccountsByEmail,
+  operationErrorMessage,
+  reloadAccount,
+  type ServiceClient,
+  type Session,
+} from "./_lib/accountAdmin";
 
 /**
- * Admin → Clientes → Verificar correo.
+ * Admin → Clientes → Verificar correo: search + manual confirmation.
+ * (Email correction and "resend verification" live in ./correctionActions.ts.)
  *
  * Defense in depth (same layering as the other /admin/clientes actions):
  *   1. proxy.ts keeps non-admins off /admin/* before the page renders.
  *   2. Each action re-checks the session and the caller's role FIRST — a server
  *      action is reachable by a direct POST, bypassing the proxy and the UI.
  *   3. Every database call runs with the admin's own session and each RPC
- *      checks is_admin() itself (migration 20261208000100), so the audit row's
- *      actor is derived by Postgres, not by this file.
- *   4. The service-role client is created only here, on the server, and only
- *      after (2). It is used for exactly two Admin API calls — getUserById
+ *      checks is_admin() itself (migrations 20261208000100/200), so the audit
+ *      row's actor is derived by Postgres, not by this file.
+ *   4. The service-role client is created only on the server, and only after
+ *      (2). Here it is used for exactly two Admin API calls — getUserById
  *      (read) and updateUserById(id, { email_confirm: true }) (the one write).
  *      Nothing derived from it is returned except the minimal snapshot built
  *      by toAccountSnapshot().
  */
-
-type Session = SupabaseClient<Database>;
-type ServiceClient = ReturnType<typeof createAdminClient>;
 
 export interface EmailLookupResult {
   email: string;
@@ -48,14 +57,6 @@ export interface ConfirmEmailResult {
   /** Fresh state of the account after the operation (null if it vanished). */
   account: AuthAccountSnapshot | null;
 }
-
-const NO_PERMISSION = "No tienes permiso para realizar esta acción.";
-const SESSION_EXPIRED = "Tu sesión expiró. Vuelve a iniciar sesión.";
-const MISSING_MIGRATION =
-  "Falta aplicar la migración de verificación de correo (20261208000100). Ejecútala en Supabase.";
-const MISSING_SERVICE_KEY =
-  "El servidor no tiene configurada la clave de servicio de Supabase. Contacta al desarrollador.";
-const AUTH_UNAVAILABLE = "No pudimos consultar Supabase Auth. Intenta de nuevo en unos segundos.";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Search
@@ -129,13 +130,10 @@ export async function confirmCustomerEmailAction(
   const before = await getAuthUser(service, userId);
   if (before.kind === "error") return { ok: false, message: AUTH_UNAVAILABLE };
   if (before.kind === "missing") {
-    return { ok: false, message: "La cuenta ya no existe en Supabase Auth." };
+    return { ok: false, message: ACCOUNT_GONE };
   }
   if ((before.user.email ?? "").toLowerCase() !== email) {
-    return {
-      ok: false,
-      message: "El correo de esta cuenta cambió desde tu búsqueda. Vuelve a buscarla.",
-    };
+    return { ok: false, message: ACCOUNT_CHANGED };
   }
   if (before.user.email_confirmed_at) {
     return alreadyConfirmed(supabase, service, email, userId);
@@ -160,7 +158,7 @@ export async function confirmCustomerEmailAction(
     if (/Email already confirmed/i.test(msg)) {
       return alreadyConfirmed(supabase, service, email, userId);
     }
-    return { ok: false, message: beginErrorMessage(beginError) };
+    return { ok: false, message: operationErrorMessage(beginError, MISSING_MIGRATION) };
   }
 
   // ── 3. Re-read under the lock ────────────────────────────────────────────
@@ -169,7 +167,7 @@ export async function confirmCustomerEmailAction(
     await finishAudit(supabase, logId, "failed", "Account unreadable after lock.");
     return {
       ok: false,
-      message: recheck.kind === "missing" ? "La cuenta ya no existe en Supabase Auth." : AUTH_UNAVAILABLE,
+      message: recheck.kind === "missing" ? ACCOUNT_GONE : AUTH_UNAVAILABLE,
     };
   }
   if (recheck.user.email_confirmed_at) {
@@ -203,8 +201,7 @@ export async function confirmCustomerEmailAction(
   // ── 5. Close the audit row ───────────────────────────────────────────────
   const audited = await finishAudit(supabase, logId, "succeeded");
 
-  const refreshed = await loadAccountsByEmail(supabase, service, email);
-  const account = refreshed.ok ? (refreshed.accounts.find((a) => a.id === userId) ?? null) : null;
+  const account = await reloadAccount(supabase, service, email, userId);
 
   return {
     ok: true,
@@ -219,125 +216,18 @@ export async function confirmCustomerEmailAction(
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-type AuthorizeResult =
-  | { ok: true; supabase: Session; adminId: string }
-  | { ok: false; result: ActionResult<never> };
-
-/** Session + role check shared by both actions. Runs before anything else. */
-async function authorizeAdmin(): Promise<AuthorizeResult> {
-  const supabase = (await createClient()) as Session;
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return { ok: false, result: { ok: false, message: SESSION_EXPIRED } };
-  }
-
-  const { data: caller } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-  if (caller?.role !== "admin") {
-    return { ok: false, result: { ok: false, message: NO_PERMISSION } };
-  }
-
-  return { ok: true, supabase, adminId: user.id };
-}
-
-function createServiceClientSafe(): ServiceClient | null {
-  try {
-    return createAdminClient();
-  } catch (err) {
-    console.error("[admin/verificar-correo] service client unavailable", err);
-    return null;
-  }
-}
-
-type AuthUserRead =
-  | { kind: "found"; user: User }
-  | { kind: "missing" }
-  | { kind: "error" };
-
-async function getAuthUser(service: ServiceClient, userId: string): Promise<AuthUserRead> {
-  try {
-    const { data, error } = await service.auth.admin.getUserById(userId);
-    if (error) {
-      if (error.status === 404 || error.code === "user_not_found") return { kind: "missing" };
-      console.error("[admin/verificar-correo] getUserById failed", { userId, error: error.message });
-      return { kind: "error" };
-    }
-    return data.user ? { kind: "found", user: data.user } : { kind: "missing" };
-  } catch (err) {
-    console.error("[admin/verificar-correo] getUserById threw", err);
-    return { kind: "error" };
-  }
-}
-
-type LoadResult = { ok: true; accounts: AuthAccountSnapshot[] } | { ok: false; message: string };
-
-/**
- * Resolve an email to Supabase Auth accounts: ids from the admin-gated RPC,
- * status from the Admin API (the source of truth), profile from public.profiles
- * read with the admin's session (RLS lets admins read every profile).
- */
-async function loadAccountsByEmail(
-  supabase: Session,
-  service: ServiceClient,
-  email: string
-): Promise<LoadResult> {
-  const { data: rows, error } = await supabase.rpc("admin_find_auth_users_by_email", {
-    p_email: email,
-  });
-  if (error) return { ok: false, message: rpcErrorMessage(error) };
-
-  const matches = (rows ?? []).filter((r) => isUuid(r.user_id));
-  if (matches.length === 0) return { ok: true, accounts: [] };
-
-  const ids = matches.map((r) => r.user_id);
-  const reads = await Promise.all(ids.map((id) => getAuthUser(service, id)));
-  if (reads.some((r) => r.kind === "error")) return { ok: false, message: AUTH_UNAVAILABLE };
-
-  const { data: profiles, error: profileError } = await supabase
-    .from("profiles")
-    .select("id, full_name, role")
-    .in("id", ids);
-  if (profileError) {
-    console.error("[admin/verificar-correo] profiles read failed", profileError);
-    return { ok: false, message: "No pudimos leer los perfiles de los clientes." };
-  }
-  const profileById = new Map<string, AccountProfileSummary>(
-    (profiles ?? []).map((p) => [p.id, { fullName: p.full_name ?? null, role: p.role }])
-  );
-
-  const accounts: AuthAccountSnapshot[] = [];
-  reads.forEach((read, i) => {
-    // "missing" = deleted between the RPC and the read: simply not listed.
-    if (read.kind !== "found") return;
-    accounts.push(
-      toAccountSnapshot(read.user, {
-        profile: profileById.get(read.user.id) ?? null,
-        unclaimedGuestOrders: matches[i].unclaimed_guest_orders,
-      })
-    );
-  });
-  return { ok: true, accounts };
-}
-
 async function alreadyConfirmed(
   supabase: Session,
   service: ServiceClient,
   email: string,
   userId: string
 ): Promise<ActionResult<ConfirmEmailResult>> {
-  const refreshed = await loadAccountsByEmail(supabase, service, email);
   return {
     ok: false,
     message: "Este correo ya estaba confirmado. No se hizo ningún cambio.",
     data: {
       outcome: "already_confirmed",
-      account: refreshed.ok ? (refreshed.accounts.find((a) => a.id === userId) ?? null) : null,
+      account: await reloadAccount(supabase, service, email, userId),
     },
   };
 }
@@ -363,32 +253,4 @@ async function finishAudit(
     return false;
   }
   return true;
-}
-
-function isMissingFunction(msg: string): boolean {
-  return /Could not find the function|function .* does not exist|PGRST202/i.test(msg);
-}
-
-/** Messages raised by migration 20261208000100 — change both together. */
-function beginErrorMessage(error: PostgrestError | null): string {
-  const msg = error?.message ?? "";
-  if (/Insufficient privilege/i.test(msg)) return NO_PERMISSION;
-  if (isMissingFunction(msg)) return MISSING_MIGRATION;
-  if (/already in progress/i.test(msg)) {
-    return "Otro administrador está confirmando esta cuenta en este momento. Espera unos segundos y vuelve a buscarla.";
-  }
-  if (/Account not found/i.test(msg)) {
-    return "La cuenta cambió o ya no existe. Vuelve a buscarla.";
-  }
-  console.error("[admin/verificar-correo] begin RPC failed", error);
-  return "No pudimos registrar la operación. No se hizo ningún cambio.";
-}
-
-function rpcErrorMessage(error: PostgrestError): string {
-  const msg = error.message ?? "";
-  if (/Insufficient privilege/i.test(msg)) return NO_PERMISSION;
-  if (isMissingFunction(msg)) return MISSING_MIGRATION;
-  if (/Invalid email/i.test(msg)) return "El correo electrónico no es válido.";
-  console.error("[admin/verificar-correo] lookup RPC failed", error);
-  return "No pudimos buscar la cuenta. Intenta de nuevo.";
 }

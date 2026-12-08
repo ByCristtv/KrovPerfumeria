@@ -2,8 +2,13 @@ import { describe, it, expect } from "vitest";
 import type { User } from "@supabase/supabase-js";
 import {
   MAX_EMAIL_LENGTH,
+  canCorrectEmail,
   canManuallyConfirm,
+  correctionBlockReason,
   getAccountRestriction,
+  getCorrectionState,
+  toCorrectionRecord,
+  type EmailCorrectionRecord,
   isUuid,
   normalizeEmailInput,
   toAccountSnapshot,
@@ -150,5 +155,105 @@ describe("canManuallyConfirm", () => {
     expect(canManuallyConfirm({ emailConfirmed: true, restriction: null, email: "a@b.co" })).toBe(false);
     expect(canManuallyConfirm({ emailConfirmed: false, restriction: "banned", email: "a@b.co" })).toBe(false);
     expect(canManuallyConfirm({ emailConfirmed: false, restriction: null, email: "" })).toBe(false);
+  });
+});
+
+describe("toCorrectionRecord", () => {
+  const row = {
+    target_user_id: "u",
+    target_email: "ana@gmail.con",
+    new_email: "ana@gmail.com",
+    status: "succeeded",
+    verification_email: "sent",
+    created_at: "2026-12-08T12:00:00Z",
+    completed_at: "2026-12-08T12:00:02Z",
+    error: null,
+    actor_id: "should-not-matter",
+  };
+
+  it("maps an audit row to the fields the UI shows", () => {
+    expect(toCorrectionRecord(row)).toEqual({
+      previousEmail: "ana@gmail.con",
+      newEmail: "ana@gmail.com",
+      status: "succeeded",
+      verificationEmail: "sent",
+      createdAt: "2026-12-08T12:00:00Z",
+      completedAt: "2026-12-08T12:00:02Z",
+      error: null,
+    });
+  });
+
+  it("drops rows that are not usable corrections", () => {
+    expect(toCorrectionRecord(null)).toBeNull();
+    expect(toCorrectionRecord({ ...row, new_email: null })).toBeNull();
+    expect(toCorrectionRecord({ ...row, status: "already_confirmed" })).toBeNull();
+    expect(toCorrectionRecord({ ...row, verification_email: "maybe" })?.verificationEmail).toBeNull();
+  });
+});
+
+describe("getCorrectionState", () => {
+  const correction = (o: Partial<EmailCorrectionRecord> = {}): EmailCorrectionRecord => ({
+    previousEmail: "ana@gmail.con",
+    newEmail: "ana@gmail.com",
+    status: "succeeded",
+    verificationEmail: "sent",
+    createdAt: "2026-12-08T12:00:00Z",
+    completedAt: "2026-12-08T12:00:02Z",
+    error: null,
+    ...o,
+  });
+
+  it("is awaiting verification until Supabase Auth says confirmed", () => {
+    expect(
+      getCorrectionState({ email: "ana@gmail.com", emailConfirmed: false, lastCorrection: correction() })
+    ).toBe("awaiting_verification");
+  });
+
+  it("is verified only when Auth confirms the corrected address", () => {
+    expect(
+      getCorrectionState({ email: "Ana@Gmail.com", emailConfirmed: true, lastCorrection: correction() })
+    ).toBe("verified");
+  });
+
+  it("a sent email does not make it verified", () => {
+    expect(
+      getCorrectionState({
+        email: "ana@gmail.com",
+        emailConfirmed: false,
+        lastCorrection: correction({ verificationEmail: "sent" }),
+      })
+    ).not.toBe("verified");
+  });
+
+  it("reports failures, in-flight work, and ignores superseded corrections", () => {
+    const base = { email: "ana@gmail.con", emailConfirmed: false };
+    expect(getCorrectionState({ ...base, lastCorrection: correction({ status: "failed" }) })).toBe("failed");
+    expect(getCorrectionState({ ...base, lastCorrection: correction({ status: "expired" }) })).toBe("failed");
+    expect(getCorrectionState({ ...base, lastCorrection: correction({ status: "pending" }) })).toBe("in_progress");
+    expect(
+      getCorrectionState({ email: "otra@correo.com", emailConfirmed: true, lastCorrection: correction() })
+    ).toBeNull();
+    expect(getCorrectionState({ ...base, lastCorrection: null })).toBeNull();
+  });
+});
+
+describe("correctionBlockReason / canCorrectEmail", () => {
+  const ok = { email: "ana@gmail.con", emailConfirmed: false, restriction: null, providers: ["email"] } as const;
+
+  it("allows an unverified email/password account", () => {
+    expect(correctionBlockReason({ ...ok, providers: [...ok.providers] })).toBeNull();
+    expect(canCorrectEmail({ ...ok, providers: [] })).toBe(true);
+  });
+
+  it("refuses verified accounts (Supabase would carry the confirmation over)", () => {
+    expect(correctionBlockReason({ ...ok, providers: ["email"], emailConfirmed: true })).toMatch(/ya está verificado/);
+  });
+
+  it("refuses external providers and restricted accounts", () => {
+    expect(canCorrectEmail({ ...ok, providers: ["email", "google"] })).toBe(false);
+    expect(canCorrectEmail({ ...ok, providers: ["email"], restriction: "banned" })).toBe(false);
+    expect(canCorrectEmail({ ...ok, providers: ["email"], restriction: "deleted" })).toBe(false);
+    expect(canCorrectEmail({ ...ok, providers: [], restriction: "anonymous" })).toBe(false);
+    expect(canCorrectEmail({ ...ok, providers: ["email"], email: "" })).toBe(false);
   });
 });

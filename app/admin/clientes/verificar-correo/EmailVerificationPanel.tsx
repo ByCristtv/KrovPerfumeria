@@ -9,6 +9,8 @@ import {
   MAX_EMAIL_LENGTH,
   RESTRICTION_MESSAGES,
   canManuallyConfirm,
+  correctionBlockReason,
+  getCorrectionState,
   normalizeEmailInput,
   type AuthAccountSnapshot,
 } from "@/lib/customers/emailVerification";
@@ -17,15 +19,22 @@ import {
   lookupAuthAccountByEmailAction,
   type EmailLookupResult,
 } from "./actions";
+import { resendVerificationEmailAction } from "./correctionActions";
+import CorrectEmailDialog from "./CorrectEmailDialog";
 
 /**
- * Search by email → account card(s) → "Confirmar correo manualmente".
+ * Search by email → account card(s) with two distinct operations:
+ *   A. "Confirmar correo manualmente" — the address is right, the customer
+ *      never opened the link (./actions.ts).
+ *   B. "Editar correo" — the address was mistyped at signup; corrected on the
+ *      same account, then verified the normal way (./correctionActions.ts),
+ *      plus "Reenviar verificación" as the recovery path.
  *
- * Every Supabase call happens in ./actions.ts. This component only renders the
- * minimal snapshot the server returns; it never sees a key or a raw auth user.
- * Both requests are single-flight (useTransition + a ref guard against a
- * double click landing before the re-render), and the confirmation dialog
- * cannot be dismissed while the request is in the air.
+ * Every Supabase call happens in the server actions. This component only
+ * renders the minimal snapshot the server returns; it never sees a key or a
+ * raw auth user. All requests are single-flight (useTransition + a ref guard
+ * against a double click landing before the re-render), and dialogs cannot be
+ * dismissed while a request is in the air.
  */
 export default function EmailVerificationPanel() {
   const [email, setEmail] = useState("");
@@ -34,6 +43,7 @@ export default function EmailVerificationPanel() {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [searching, startSearch] = useTransition();
   const [target, setTarget] = useState<AuthAccountSnapshot | null>(null);
+  const [correcting, setCorrecting] = useState<AuthAccountSnapshot | null>(null);
 
   function onSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -141,9 +151,9 @@ export default function EmailVerificationPanel() {
               <span className="font-medium text-krov-rose">{lookup.email}</span>.
             </p>
             <p className="mt-2 text-xs leading-relaxed text-krov-ash">
-              El cliente pudo haberse registrado con otro correo o con un error de escritura.
-              No hay nada que confirmar: pídele que revise el correo que usó o que se registre de
-              nuevo.
+              El cliente pudo haberse registrado con otro correo o con un error de escritura. Si
+              escribió mal su correo, busca la dirección tal como la escribió (por ejemplo con
+              «gmail.con») para corregirla con «Editar correo».
             </p>
           </div>
         ) : lookup ? (
@@ -159,6 +169,8 @@ export default function EmailVerificationPanel() {
                 key={account.id}
                 account={account}
                 onConfirm={() => setTarget(account)}
+                onCorrect={() => setCorrecting(account)}
+                onAccount={applyAccount}
               />
             ))}
           </div>
@@ -169,6 +181,14 @@ export default function EmailVerificationPanel() {
         <ConfirmEmailDialog
           account={target}
           onClose={() => setTarget(null)}
+          onAccount={applyAccount}
+        />
+      )}
+
+      {correcting && (
+        <CorrectEmailDialog
+          account={correcting}
+          onClose={() => setCorrecting(null)}
           onAccount={applyAccount}
         />
       )}
@@ -200,11 +220,56 @@ const PROVIDER_LABELS: Record<string, string> = {
 function AccountCard({
   account,
   onConfirm,
+  onCorrect,
+  onAccount,
 }: {
   account: AuthAccountSnapshot;
   onConfirm: () => void;
+  onCorrect: () => void;
+  onAccount: (account: AuthAccountSnapshot) => void;
 }) {
   const confirmable = canManuallyConfirm(account);
+  const correctionBlocked = correctionBlockReason(account);
+  const correctionState = getCorrectionState(account);
+  const [resending, startResend] = useTransition();
+  const resendInFlight = useRef(false);
+
+  const resend = async () => {
+    if (resendInFlight.current || resending) return;
+    const answer = await Swal.fire({
+      icon: "question",
+      title: "Reenviar verificación",
+      text: `Enviaremos de nuevo el enlace de verificación a ${account.email}.`,
+      showCancelButton: true,
+      confirmButtonText: "Reenviar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: ADMIN_ACCENT,
+    });
+    if (!answer?.isConfirmed || resendInFlight.current) return;
+    resendInFlight.current = true;
+    startResend(async () => {
+      try {
+        const res = await resendVerificationEmailAction(account.id, account.email);
+        if (res.data?.account) onAccount(res.data.account);
+        void Swal.fire({
+          icon: res.ok ? "success" : res.data?.outcome === "already_confirmed" ? "info" : "error",
+          title: res.ok ? "Enlace enviado" : "No se envió",
+          text: res.message,
+          confirmButtonText: "Entendido",
+          confirmButtonColor: ADMIN_ACCENT,
+        });
+      } catch {
+        void Swal.fire({
+          icon: "error",
+          title: "Sin conexión",
+          text: "No pudimos contactar al servidor. Intenta de nuevo.",
+          confirmButtonColor: ADMIN_ACCENT,
+        });
+      } finally {
+        resendInFlight.current = false;
+      }
+    });
+  };
 
   return (
     <section
@@ -222,6 +287,8 @@ function AccountCard({
         </div>
         <VerificationBadge confirmed={account.emailConfirmed} />
       </div>
+
+      <CorrectionStatus account={account} />
 
       <dl className="mt-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
         <Detail label="ID de usuario">
@@ -263,25 +330,104 @@ function AccountCard({
 
       {account.restriction && <Notice tone="error">{RESTRICTION_MESSAGES[account.restriction]}</Notice>}
 
-      <div className="mt-5 flex flex-col gap-2 border-t border-krov-smoke/70 pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-krov-ash">
-          {account.emailConfirmed
-            ? "El correo ya está confirmado. No hace falta ninguna acción."
-            : confirmable
-              ? "El cliente no ha confirmado su correo y por eso no puede iniciar sesión."
-              : "No se puede confirmar manualmente."}
-        </p>
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={!confirmable}
-          title={account.emailConfirmed ? "El correo ya está confirmado" : undefined}
-          className="inline-flex shrink-0 items-center justify-center rounded-none bg-krov-blood px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-krov-crimson disabled:cursor-not-allowed disabled:bg-krov-smoke disabled:text-krov-ash"
-        >
-          Confirmar correo manualmente
-        </button>
+      {/* A. The address is right — confirm it. */}
+      <div className="mt-5 border-t border-krov-smoke/70 pt-4">
+        <p className="text-[11px] uppercase tracking-wider text-krov-ash">El correo está bien escrito</p>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-krov-ash">
+            {account.emailConfirmed
+              ? "El correo ya está confirmado. No hace falta ninguna acción."
+              : confirmable
+                ? "El cliente no ha confirmado su correo y por eso no puede iniciar sesión."
+                : "No se puede confirmar manualmente."}
+          </p>
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+            {confirmable && (
+              <button
+                type="button"
+                onClick={() => void resend()}
+                disabled={resending}
+                aria-busy={resending}
+                className="inline-flex items-center justify-center rounded-none border border-krov-smoke px-4 py-2.5 text-sm text-krov-bone transition hover:border-krov-blood/50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {resending ? "Enviando…" : "Reenviar verificación"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onConfirm}
+              disabled={!confirmable}
+              title={account.emailConfirmed ? "El correo ya está confirmado" : undefined}
+              className="inline-flex items-center justify-center rounded-none bg-krov-blood px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-krov-crimson disabled:cursor-not-allowed disabled:bg-krov-smoke disabled:text-krov-ash"
+            >
+              Confirmar correo manualmente
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* B. The address is wrong — correct it on the same account. */}
+      <div className="mt-4 border-t border-krov-smoke/70 pt-4">
+        <p className="text-[11px] uppercase tracking-wider text-krov-ash">El correo está mal escrito</p>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-krov-ash">
+            {correctionBlocked ??
+              "Corrige la dirección en esta misma cuenta (por ejemplo gmail.con → gmail.com). Quedará sin verificar y le enviaremos el enlace al correo nuevo."}
+          </p>
+          <button
+            type="button"
+            onClick={onCorrect}
+            disabled={correctionBlocked !== null || correctionState === "in_progress"}
+            className="inline-flex shrink-0 items-center justify-center rounded-none border border-krov-blood/60 px-4 py-2.5 text-sm font-semibold text-krov-bone transition hover:bg-krov-blood/10 disabled:cursor-not-allowed disabled:border-krov-smoke disabled:text-krov-ash"
+          >
+            Editar correo
+          </button>
+        </div>
       </div>
     </section>
+  );
+}
+
+/** The latest correction, with the verification status read from Supabase Auth. */
+function CorrectionStatus({ account }: { account: AuthAccountSnapshot }) {
+  const state = getCorrectionState(account);
+  const c = account.lastCorrection;
+  if (!state || !c) return null;
+
+  if (state === "in_progress") {
+    return (
+      <Notice tone="warn">
+        Hay una corrección de correo en curso ({c.previousEmail} → {c.newEmail}), iniciada el{" "}
+        {formatDateTime(c.createdAt)}. Vuelve a buscar la cuenta en unos minutos.
+      </Notice>
+    );
+  }
+  if (state === "failed") {
+    return (
+      <Notice tone="error">
+        El último intento de corregir el correo a {c.newEmail} ({formatDateTime(c.createdAt)}) no
+        se aplicó. El correo sigue siendo {account.email}.
+      </Notice>
+    );
+  }
+  if (state === "verified") {
+    return (
+      <Notice tone="ok">
+        <strong>Corregido y verificado.</strong> Antes era {c.previousEmail}; corregido el{" "}
+        {formatDateTime(c.createdAt)} y el cliente ya verificó la dirección nueva.
+      </Notice>
+    );
+  }
+  return (
+    <Notice tone="warn">
+      <strong>Corregido, pendiente de verificación.</strong> Antes era {c.previousEmail}; corregido
+      el {formatDateTime(c.createdAt)}.{" "}
+      {c.verificationEmail === "sent"
+        ? "El enlace de verificación se envió al correo nuevo; el cliente aún no lo abre."
+        : c.verificationEmail === "failed"
+          ? "El enlace de verificación NO se pudo enviar: usa «Reenviar verificación»."
+          : "No quedó registrado si el enlace se envió: usa «Reenviar verificación» si el cliente no lo recibió."}
+    </Notice>
   );
 }
 
@@ -424,13 +570,15 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Notice({ tone, children }: { tone: "warn" | "error"; children: ReactNode }) {
+function Notice({ tone, children }: { tone: "warn" | "error" | "ok"; children: ReactNode }) {
   return (
     <p
       className={`mt-4 border p-3 text-xs leading-relaxed ${
         tone === "warn"
           ? "border-amber-500/40 bg-amber-500/10 text-amber-100"
-          : "border-red-500/40 bg-red-500/10 text-red-200"
+          : tone === "ok"
+            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-100"
+            : "border-red-500/40 bg-red-500/10 text-red-200"
       }`}
     >
       {children}

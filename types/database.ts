@@ -67,9 +67,13 @@ export type Database = {
           created_at: string
           error: string | null
           id: number
+          new_email: string | null
+          orders_synced: number | null
+          prior_confirmation_sent_at: string | null
           status: string
           target_email: string
           target_user_id: string
+          verification_email: string | null
         }
         ComputedFields: never
         Insert: {
@@ -79,9 +83,13 @@ export type Database = {
           created_at?: string
           error?: string | null
           id?: never
+          new_email?: string | null
+          orders_synced?: number | null
+          prior_confirmation_sent_at?: string | null
           status?: string
           target_email: string
           target_user_id: string
+          verification_email?: string | null
         }
         Update: {
           action?: string
@@ -90,9 +98,13 @@ export type Database = {
           created_at?: string
           error?: string | null
           id?: never
+          new_email?: string | null
+          orders_synced?: number | null
+          prior_confirmation_sent_at?: string | null
           status?: string
           target_email?: string
           target_user_id?: string
+          verification_email?: string | null
         }
         Relationships: [
           {
@@ -3320,6 +3332,14 @@ export type Database = {
         Args: { p_email: string; p_user_id: string }
         Returns: number
       }
+      admin_begin_email_correction: {
+        Args: { p_current_email: string; p_new_email: string; p_user_id: string }
+        Returns: number
+      }
+      admin_begin_verification_resend: {
+        Args: { p_email: string; p_user_id: string }
+        Returns: number
+      }
       admin_cancel_giveaway_import: {
         Args: { p_batch_id: string }
         Returns: Json
@@ -3373,12 +3393,34 @@ export type Database = {
         Args: { p_batch_id: string }
         Returns: Json
       }
+      admin_preview_email_correction: {
+        Args: { p_current_email: string; p_new_email: string; p_user_id: string }
+        Returns: {
+          email_in_use: boolean
+          guest_orders_current_email: number
+          guest_orders_new_email: number
+          owned_orders_to_sync: number
+        }[]
+      }
+      admin_reconcile_auth_audit: {
+        Args: { p_user_id: string }
+        Returns: number
+      }
       admin_find_auth_users_by_email: {
         Args: { p_email: string }
         Returns: {
           unclaimed_guest_orders: number
           user_id: string
         }[]
+      }
+      admin_finish_auth_operation: {
+        Args: {
+          p_error?: string
+          p_log_id: number
+          p_status: string
+          p_verification_email?: string
+        }
+        Returns: number
       }
       admin_finish_email_confirmation: {
         Args: { p_error?: string; p_log_id: number; p_status: string }

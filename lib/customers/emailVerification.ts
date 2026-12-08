@@ -71,6 +71,114 @@ export interface AuthAccountSnapshot {
   profile: AccountProfileSummary | null;
   /** Guest orders with this email that confirmation will attach to the account. */
   unclaimedGuestOrders: number;
+  /** Most recent admin email correction of this account (audit log), if any. */
+  lastCorrection: EmailCorrectionRecord | null;
+}
+
+/** One 'email.correct' row of admin_auth_audit_log, as the UI needs it. */
+export interface EmailCorrectionRecord {
+  previousEmail: string;
+  newEmail: string;
+  status: "pending" | "succeeded" | "failed" | "expired";
+  /** Whether the verification email to the new address went out. */
+  verificationEmail: "sent" | "failed" | null;
+  createdAt: string;
+  completedAt: string | null;
+  error: string | null;
+}
+
+const CORRECTION_STATUSES = new Set<EmailCorrectionRecord["status"]>([
+  "pending",
+  "succeeded",
+  "failed",
+  "expired",
+]);
+
+/**
+ * Parses an admin_auth_audit_log row (any shape) into a correction record.
+ * Returns null for rows that are not usable corrections, so a malformed row
+ * can never break the account card.
+ */
+export function toCorrectionRecord(row: unknown): EmailCorrectionRecord | null {
+  if (!row || typeof row !== "object") return null;
+  const r = row as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
+  const previousEmail = str(r.target_email);
+  const newEmail = str(r.new_email);
+  const createdAt = str(r.created_at);
+  const status = r.status as EmailCorrectionRecord["status"];
+  if (!previousEmail || !newEmail || !createdAt || !CORRECTION_STATUSES.has(status)) return null;
+  const verification = r.verification_email;
+  return {
+    previousEmail,
+    newEmail,
+    status,
+    verificationEmail: verification === "sent" || verification === "failed" ? verification : null,
+    createdAt,
+    completedAt: str(r.completed_at),
+    error: str(r.error),
+  };
+}
+
+/**
+ * What the admin sees about the latest correction. Verification is read from
+ * Supabase Auth (account.emailConfirmed), never inferred from the correction:
+ *   in_progress           — another request is applying it right now
+ *   awaiting_verification — the account now has the corrected address and the
+ *                           customer has not opened the link yet
+ *   verified              — corrected AND the customer verified the new address
+ *   failed                — the last attempt did not change the address
+ *   null                  — no correction, or it no longer describes the
+ *                           account (the address changed again since)
+ */
+export type CorrectionState =
+  | "in_progress"
+  | "awaiting_verification"
+  | "verified"
+  | "failed"
+  | null;
+
+export function getCorrectionState(
+  account: Pick<AuthAccountSnapshot, "email" | "emailConfirmed" | "lastCorrection">
+): CorrectionState {
+  const c = account.lastCorrection;
+  if (!c) return null;
+  if (c.status === "pending") return "in_progress";
+  if (c.status === "failed" || c.status === "expired") return "failed";
+  if (c.newEmail.toLowerCase() !== account.email.toLowerCase()) return null;
+  return account.emailConfirmed ? "verified" : "awaiting_verification";
+}
+
+/**
+ * Why the address of this account cannot be corrected by an admin; null when
+ * it can. Shared by the UI (disabled button + explanation) and the server.
+ *
+ * Confirmed accounts are refused on purpose: Supabase keeps the confirmation
+ * when an admin changes the address, so the new address would appear verified
+ * without the customer ever proving they own it.
+ */
+export function correctionBlockReason(
+  account: Pick<AuthAccountSnapshot, "email" | "emailConfirmed" | "restriction" | "providers">
+): string | null {
+  if (account.restriction === "deleted") return "La cuenta fue eliminada en Supabase Auth.";
+  if (account.restriction === "anonymous") return "Es una cuenta anónima, sin correo.";
+  if (account.restriction === "banned") {
+    return "La cuenta está suspendida en Supabase Auth. Revisa la suspensión antes de cambiar su correo.";
+  }
+  if (!account.email) return "La cuenta no tiene correo.";
+  if (account.providers.some((p) => p !== "email")) {
+    return "La cuenta usa un proveedor externo (por ejemplo Google); su correo lo administra ese proveedor.";
+  }
+  if (account.emailConfirmed) {
+    return "El correo actual ya está verificado, así que la dirección no tiene errores de entrega. Si el cliente quiere otra dirección, debe hacerlo él mismo para verificarla.";
+  }
+  return null;
+}
+
+export function canCorrectEmail(
+  account: Pick<AuthAccountSnapshot, "email" | "emailConfirmed" | "restriction" | "providers">
+): boolean {
+  return correctionBlockReason(account) === null;
 }
 
 export function getAccountRestriction(user: User, now: Date = new Date()): AccountRestriction {
@@ -88,6 +196,7 @@ export function toAccountSnapshot(
   opts: {
     profile: AccountProfileSummary | null;
     unclaimedGuestOrders: number;
+    lastCorrection?: EmailCorrectionRecord | null;
     now?: Date;
   }
 ): AuthAccountSnapshot {
@@ -112,6 +221,7 @@ export function toAccountSnapshot(
     bannedUntil: user.banned_until ?? null,
     profile: opts.profile,
     unclaimedGuestOrders: Math.max(0, Math.trunc(opts.unclaimedGuestOrders) || 0),
+    lastCorrection: opts.lastCorrection ?? null,
   };
 }
 
