@@ -3633,6 +3633,16 @@ export type Database = {
         Args: { p_coupon_id: string; p_is_active: boolean }
         Returns: Json
       }
+      admin_set_customer_public_profile: {
+        Args: {
+          p_expected_is_public: boolean
+          p_expected_username: string
+          p_is_public: boolean
+          p_user_id: string
+          p_username: string
+        }
+        Returns: Json
+      }
       admin_set_giveaway_participant_exclusion: {
         Args: {
           p_excluded: boolean

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import CustomerOrderHistory from "./CustomerOrderHistory";
+import PublicProfileForm from "./PublicProfileForm";
 import XpAdjustmentForm from "./XpAdjustmentForm";
 import { RoleBadge } from "../CustomersTable";
 import AdminContainer from "@/components/admin/ui/AdminContainer";
@@ -24,9 +25,9 @@ interface AdminCustomerPageProps {
 }
 
 /**
- * Admin → Clientes → [id]: profile, XP/rank, manual XP adjustments and order
- * history. Auth: proxy.ts + RLS for reads; the XP form writes only through the
- * admin-gated RPC. Next.js 16: `params` is async and MUST be awaited.
+ * Admin → Clientes → [id]: profile, public profile (username + visibility),
+ * XP/rank, manual XP adjustments and order history. Auth: proxy.ts + RLS for
+ * reads; both forms write only through admin-gated RPCs. Next.js 16: `params` is async and MUST be awaited.
  */
 export default async function AdminCustomerPage({ params }: AdminCustomerPageProps) {
   const { id } = await params;
@@ -82,11 +83,16 @@ export default async function AdminCustomerPage({ params }: AdminCustomerPagePro
                   day: "numeric",
                 })}
               </dd>
-              <dt className="text-krov-ash">En el ranking</dt>
-              <dd className="text-right text-krov-bone">{profile.show_in_ranking ? "Sí" : "No"}</dd>
-              <dt className="text-krov-ash">Perfil público</dt>
-              <dd className="text-right text-krov-bone">{profile.is_profile_public ? "Sí" : "No"}</dd>
             </dl>
+          </Panel>
+
+          <Panel title="Perfil público">
+            <PublicProfileForm
+              userId={profile.id}
+              username={profile.username}
+              showInRanking={profile.show_in_ranking}
+              isProfilePublic={profile.is_profile_public}
+            />
           </Panel>
 
           <Panel title="Experiencia">

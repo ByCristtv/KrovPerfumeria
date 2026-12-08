@@ -20,7 +20,7 @@ vi.mock("@/features/loyalty/rankLadder", async () => {
   };
 });
 
-import { adjustCustomerXpAction } from "./actions";
+import { adjustCustomerXpAction, updateCustomerPublicProfileAction } from "./actions";
 
 const CUSTOMER = "11111111-1111-4111-8111-111111111111";
 const ADMIN = "22222222-2222-4222-8222-222222222222";
@@ -174,5 +174,225 @@ describe("adjustCustomerXpAction", () => {
 
     expect(res.ok).toBe(false);
     expect(res.message).toMatch(expected);
+  });
+});
+
+describe("updateCustomerPublicProfileAction", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const base = {
+    username: "aurora.cr",
+    isPublic: true,
+    expectedUsername: null as string | null,
+    expectedIsPublic: false,
+  };
+
+  function okRpc(data: Record<string, unknown>) {
+    return adminMock(() => ({ data: { changed: true, ...data }, error: null }));
+  }
+
+  // ── authorization ─────────────────────────────────────────────────────────
+  it("refuses an anonymous caller without touching the RPC", async () => {
+    const mock = makeSupabaseMock({ user: null });
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(CUSTOMER, base);
+
+    expect(res.ok).toBe(false);
+    expect(res.message).toMatch(/sesión/i);
+    expect(mock.client.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each(["customer", "wholesale", null])(
+    "refuses a %s caller without touching the RPC",
+    async (role) => {
+      const mock = makeSupabaseMock({ user: { id: CUSTOMER }, profileRole: role });
+      createClientMock.mockReturnValue(mock.client);
+
+      const res = await updateCustomerPublicProfileAction(CUSTOMER, base);
+
+      expect(res.ok).toBe(false);
+      expect(res.message).toMatch(/permiso/i);
+      expect(mock.client.rpc).not.toHaveBeenCalled();
+      expect(revalidatePathMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("maps the RPC's own admin check to a permission error", async () => {
+    const mock = adminMock(() => ({ data: null, error: { message: "Insufficient privilege: admin only." } }));
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(CUSTOMER, base);
+
+    expect(res.ok).toBe(false);
+    expect(res.message).toMatch(/permiso/i);
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("never writes to profiles directly — only through the RPC", async () => {
+    const mock = okRpc({ username: "aurora.cr", show_in_ranking: true, is_profile_public: true });
+    createClientMock.mockReturnValue(mock.client);
+
+    await updateCustomerPublicProfileAction(CUSTOMER, base);
+
+    expect(mock.captured.update).toBeUndefined();
+    expect(mock.captured.insert).toBeUndefined();
+  });
+
+  // ── validation (the shared customer schema) ───────────────────────────────
+  it.each([
+    ["a bad customer id", "nope", base],
+    ["a too-short username", CUSTOMER, { ...base, username: "ab" }],
+    ["a leading dot", CUSTOMER, { ...base, username: ".aurora" }],
+    ["a reserved username", CUSTOMER, { ...base, username: "Admin" }],
+    ["public without a username", CUSTOMER, { ...base, username: "   " }],
+    ["a non-boolean switch", CUSTOMER, { ...base, isPublic: "yes" }],
+    ["a missing expected value", CUSTOMER, { ...base, expectedIsPublic: undefined }],
+    ["a missing payload", CUSTOMER, null],
+  ])("rejects %s before calling Supabase", async (_label, id, input) => {
+    const mock = adminMock();
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(id as string, input as never);
+
+    expect(res.ok).toBe(false);
+    expect(createClientMock).not.toHaveBeenCalled();
+    expect(mock.client.rpc).not.toHaveBeenCalled();
+  });
+
+  // ── scenarios ─────────────────────────────────────────────────────────────
+  it("assigns a username to a customer who had none (kept private)", async () => {
+    const mock = okRpc({ username: "aurora.cr", show_in_ranking: false, is_profile_public: false });
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(CUSTOMER, {
+      ...base,
+      username: "  aurora.cr ",
+      isPublic: false,
+    });
+
+    expect(mock.captured.rpc).toEqual({
+      name: "admin_set_customer_public_profile",
+      args: {
+        p_user_id: CUSTOMER,
+        p_username: "aurora.cr",
+        p_is_public: false,
+        p_expected_username: "",
+        p_expected_is_public: false,
+      },
+    });
+    expect(res).toMatchObject({
+      ok: true,
+      data: { username: "aurora.cr", show_in_ranking: false, is_profile_public: false },
+    });
+  });
+
+  it("changes an existing username and sends the values the form was showing", async () => {
+    const mock = okRpc({ username: "aurora.new", show_in_ranking: true, is_profile_public: true });
+    createClientMock.mockReturnValue(mock.client);
+
+    await updateCustomerPublicProfileAction(CUSTOMER, {
+      username: "aurora.new",
+      isPublic: true,
+      expectedUsername: "aurora.cr",
+      expectedIsPublic: true,
+    });
+
+    expect(mock.captured.rpc?.args).toMatchObject({
+      p_username: "aurora.new",
+      p_expected_username: "aurora.cr",
+      p_expected_is_public: true,
+    });
+  });
+
+  it("enables visibility + username in one call and publishes /ranking", async () => {
+    const mock = okRpc({ username: "aurora.cr", show_in_ranking: true, is_profile_public: true });
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(CUSTOMER, base);
+
+    expect(res.ok).toBe(true);
+    expect(res.message).toMatch(/ranking/i);
+    expect(revalidatePathMock).toHaveBeenCalledWith("/ranking");
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/admin/clientes/${CUSTOMER}`);
+  });
+
+  it("disables visibility and still revalidates the leaderboard", async () => {
+    const mock = okRpc({ username: "aurora.cr", show_in_ranking: false, is_profile_public: false });
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(CUSTOMER, {
+      username: "aurora.cr",
+      isPublic: false,
+      expectedUsername: "aurora.cr",
+      expectedIsPublic: true,
+    });
+
+    expect(mock.captured.rpc?.args).toMatchObject({ p_is_public: false });
+    expect(res).toMatchObject({ ok: true, data: { show_in_ranking: false, is_profile_public: false } });
+    expect(revalidatePathMock).toHaveBeenCalledWith("/ranking");
+  });
+
+  it("clears the username and goes private", async () => {
+    const mock = okRpc({ username: null, show_in_ranking: false, is_profile_public: false });
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(CUSTOMER, {
+      username: "",
+      isPublic: false,
+      expectedUsername: "aurora.cr",
+      expectedIsPublic: false,
+    });
+
+    expect(mock.captured.rpc?.args).toMatchObject({ p_username: "", p_is_public: false });
+    expect(res.message).toMatch(/eliminado/i);
+  });
+
+  it("does not revalidate when nothing changed", async () => {
+    const mock = adminMock(() => ({
+      data: { username: "aurora.cr", show_in_ranking: true, is_profile_public: true, changed: false },
+      error: null,
+    }));
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(CUSTOMER, {
+      ...base,
+      expectedUsername: "aurora.cr",
+      expectedIsPublic: true,
+    });
+
+    expect(res).toMatchObject({ ok: true, data: { changed: false } });
+    expect(res.message).toMatch(/no había cambios/i);
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ message: 'duplicate key value violates unique constraint "idx_profiles_username_lower"', code: "23505" }, /ya está en uso/i],
+    [{ message: 'new row violates check constraint "profiles_username_format"', code: "23514" }, /formato/i],
+    [{ message: "profile_changed" }, /cambió su perfil/i],
+    [{ message: "username_required_for_public_profile" }, /nombre de usuario/i],
+    [{ message: "Customer not found." }, /no existe/i],
+    [
+      { message: "Could not find the function public.admin_set_customer_public_profile(...) in the schema cache" },
+      /migración/i,
+    ],
+  ])("maps the RPC error %j to a friendly message", async (dbError, expected) => {
+    const mock = adminMock(() => ({ data: null, error: dbError }));
+    createClientMock.mockReturnValue(mock.client);
+
+    const res = await updateCustomerPublicProfileAction(CUSTOMER, base);
+
+    expect(res.ok).toBe(false);
+    expect(res.message).toMatch(expected);
+  });
+
+  it("refreshes the customer page after a conflict so the admin sees live values", async () => {
+    const mock = adminMock(() => ({ data: null, error: { message: "profile_changed" } }));
+    createClientMock.mockReturnValue(mock.client);
+
+    await updateCustomerPublicProfileAction(CUSTOMER, base);
+
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/admin/clientes/${CUSTOMER}`);
+    expect(revalidatePathMock).not.toHaveBeenCalledWith("/ranking");
   });
 });
