@@ -59,6 +59,51 @@ export type Database = {
           },
         ]
       }
+      admin_auth_audit_log: {
+        Row: {
+          action: string
+          actor_id: string | null
+          completed_at: string | null
+          created_at: string
+          error: string | null
+          id: number
+          status: string
+          target_email: string
+          target_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          completed_at?: string | null
+          created_at?: string
+          error?: string | null
+          id?: never
+          status?: string
+          target_email: string
+          target_user_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          completed_at?: string | null
+          created_at?: string
+          error?: string | null
+          id?: never
+          status?: string
+          target_email?: string
+          target_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_auth_audit_log_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       avatar_upload_attempts: {
         Row: {
           created_at: string
@@ -3271,6 +3316,10 @@ export type Database = {
         Args: { p_batch_id: string; p_expected_base_batch_id: string }
         Returns: Json
       }
+      admin_begin_email_confirmation: {
+        Args: { p_email: string; p_user_id: string }
+        Returns: number
+      }
       admin_cancel_giveaway_import: {
         Args: { p_batch_id: string }
         Returns: Json
@@ -3323,6 +3372,17 @@ export type Database = {
       admin_finalize_giveaway_import: {
         Args: { p_batch_id: string }
         Returns: Json
+      }
+      admin_find_auth_users_by_email: {
+        Args: { p_email: string }
+        Returns: {
+          unclaimed_guest_orders: number
+          user_id: string
+        }[]
+      }
+      admin_finish_email_confirmation: {
+        Args: { p_error?: string; p_log_id: number; p_status: string }
+        Returns: undefined
       }
       admin_find_customer_by_email: {
         Args: { p_email: string }
